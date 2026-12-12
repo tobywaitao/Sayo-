@@ -1,0 +1,3475 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MarkFlow AI — AI Marker 智能改卷平台</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      background-color: var(--background);
+      color: var(--foreground);
+      font-size: 14px;
+      line-height: 1.5;
+      margin: 0;
+      padding: 0;
+    }
+    .tabular-nums { font-variant-numeric: tabular-nums; }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    .script-canvas-bg {
+      background-color: var(--content);
+      background-image: radial-gradient(color-mix(in srgb, var(--border) 60%, transparent) 1px, transparent 1px);
+      background-size: 16px 16px;
+    }
+    .hero-banner {
+      background: linear-gradient(125deg,
+        color-mix(in srgb, var(--primary) 12%, var(--card)) 0%,
+        var(--card) 58%,
+        color-mix(in srgb, var(--success) 12%, var(--card)) 100%);
+    }
+    @keyframes pulseSoft {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.45; }
+    }
+    .animate-pulse-soft { animation: pulseSoft 1.6s ease-in-out infinite; }
+    @media print {
+      body * { visibility: hidden; }
+      #print-report-area, #print-report-area * { visibility: visible; }
+      #print-report-area {
+        position: fixed;
+        inset: 0;
+        background: #ffffff !important;
+        color: #111827 !important;
+        padding: 24px !important;
+        overflow: visible !important;
+        z-index: 9999;
+      }
+      .no-print { display: none !important; }
+    }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased min-h-screen flex flex-col">
+
+  <!-- Top Navigation Header -->
+  <header class="sticky top-0 z-30 bg-[var(--sidebar)] border-b border-[var(--border)]">
+    <div class="max-w-[1440px] mx-auto px-3 sm:px-5 h-14 flex items-center justify-between gap-2">
+      <!-- Brand -->
+      <div class="flex items-center gap-2.5 shrink-0">
+        <div class="w-8 h-8 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] flex items-center justify-center shadow-sm">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M9 11l3 3L22 4"></path>
+            <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path>
+          </svg>
+        </div>
+        <div class="flex items-center gap-2">
+          <h1 class="text-sm font-bold tracking-tight text-[var(--foreground)]">AI Marker</h1>
+          <span class="px-1.5 py-0.5 rounded-full text-xs font-semibold bg-[var(--secondary)] text-[var(--secondary-foreground)]">v3.0</span>
+        </div>
+      </div>
+
+      <!-- 3-Step Sayo Breadcrumb Stepper -->
+      <nav class="flex items-center gap-1 sm:gap-2 overflow-x-auto no-scrollbar py-1" aria-label="Steps">
+        <button type="button" id="step-btn-1" onclick="goToStep(1)" class="step-pill px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap flex items-center gap-1.5">
+          <span class="font-mono font-bold">1.</span>
+          <span data-i18n="stepUpload">上載檔案</span>
+        </button>
+        <span class="text-xs text-[var(--muted-foreground)] select-none">→</span>
+        <button type="button" id="step-btn-2" onclick="goToStep(2)" class="step-pill px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap flex items-center gap-1.5">
+          <span class="font-mono font-bold">2.</span>
+          <span data-i18n="stepScheme">審閱評分準則</span>
+        </button>
+        <span class="text-xs text-[var(--muted-foreground)] select-none">→</span>
+        <button type="button" id="step-btn-3" onclick="goToStep(3)" class="step-pill px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap flex items-center gap-1.5">
+          <span class="font-mono font-bold">3.</span>
+          <span data-i18n="stepResults">批改結果</span>
+          <span id="nav-results-badge" class="ml-0.5 px-1.5 py-0.2 rounded-full text-xs bg-[var(--secondary)] text-[var(--secondary-foreground)] tabular-nums">0</span>
+        </button>
+      </nav>
+
+      <!-- Right Actions: Engine Settings + Language -->
+      <div class="flex items-center gap-2 shrink-0">
+        <button type="button" id="btn-engine-settings" onclick="openSettingsModal()" class="px-2.5 py-1.5 rounded-md border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--content)] transition-colors text-xs font-medium flex items-center gap-1.5">
+          <span id="engine-dot" class="w-2 h-2 rounded-full bg-[var(--warning)]"></span>
+          <span id="engine-label" class="hidden md:inline">示範模式</span>
+          <svg class="w-3.5 h-3.5 text-[var(--muted-foreground)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        </button>
+        <button type="button" id="btn-lang-toggle" onclick="toggleLanguage()" class="px-2.5 py-1.5 rounded-md border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--content)] transition-colors text-xs font-medium tabular-nums">
+          EN
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Global Batch Progress Banner -->
+  <div id="batch-progress-bar" class="hidden bg-[var(--card)] border-b border-[var(--border)] px-4 py-2.5">
+    <div class="max-w-[1440px] mx-auto flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-2.5 text-xs font-medium">
+        <span class="w-2.5 h-2.5 rounded-full bg-[var(--primary)] animate-pulse-soft"></span>
+        <span id="batch-progress-text">AI 正在處理...</span>
+      </div>
+      <div class="flex items-center gap-3 flex-1 max-w-md">
+        <div class="w-full h-2 rounded-full bg-[var(--content)] overflow-hidden border border-[var(--border)]">
+          <div id="batch-progress-fill" class="h-full bg-[var(--primary)] transition-all duration-300" style="width: 0%"></div>
+        </div>
+        <span id="batch-progress-pct" class="text-xs font-mono tabular-nums text-[var(--muted-foreground)]">0%</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Main Workspace Container -->
+  <main class="flex-1 max-w-[1440px] w-full mx-auto px-3 sm:px-5 py-4 sm:py-5">
+
+    <!-- ==================== STEP 1: UPLOAD (SAYO V3 LAYOUT) ==================== -->
+    <section id="view-step-1" class="space-y-4">
+      <!-- Subtle Hero Header Banner matching Sayo -->
+      <div class="hero-banner border border-[var(--border)] rounded-xl px-5 py-4 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <div class="flex items-center gap-2">
+            <h2 class="text-lg font-bold tracking-tight text-[var(--foreground)]" data-i18n="heroTitle">AI Marker 智能改卷工作台</h2>
+            <span class="px-2 py-0.5 rounded-full text-xs font-medium bg-[var(--card)] border border-[var(--border)] text-[var(--muted-foreground)]" data-i18n="heroTag">數理 / ICT 步驟批改</span>
+          </div>
+          <p class="text-xs text-[var(--muted-foreground)] mt-0.5" data-i18n="heroSub">上載學生答卷（支援 AI 自動分拆整班掃描檔）與題目／Marking Scheme，自動拆解每題分數與評分建議。</p>
+        </div>
+        <div class="flex items-center gap-2">
+          <select id="input-quiz-subject" onchange="updateQuizMeta()" class="px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] text-xs font-medium focus:outline-none focus:ring-1 focus:ring-[var(--primary)]">
+            <option value="ICT">ICT 資訊及通訊科技</option>
+            <option value="Math">Mathematics 數學</option>
+            <option value="Physics">Physics 物理</option>
+            <option value="Chemistry">Chemistry 化學</option>
+            <option value="Science">Integrated Science 綜合科學</option>
+            <option value="General">General 通用科目</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Two-Column Sayo Layout: Left Main Upload Areas (8 cols) + Right Settings Panel (4 cols) -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+
+        <!-- LEFT COLUMN (8 cols) -->
+        <div class="lg:col-span-8 space-y-4">
+
+          <!-- 1A. Student Work Upload Card -->
+          <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 sm:p-5 space-y-3.5">
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-2">
+                <h3 class="text-sm font-semibold text-[var(--foreground)]"><span data-i18n="studentWorkLabel">學生答卷 (Student work)</span> <span class="text-[var(--error)]">*</span></h3>
+                <span id="student-work-count-pill" class="px-2 py-0.5 rounded-full text-xs font-mono bg-[var(--content)] border border-[var(--border)] text-[var(--muted-foreground)] tabular-nums">0</span>
+              </div>
+              <button type="button" id="btn-clear-students" onclick="clearAllStudents()" class="hidden text-xs text-[var(--muted-foreground)] hover:text-[var(--error)]" data-i18n="clearAllBtn">清空全部</button>
+            </div>
+
+            <!-- Main Dropzone -->
+            <div id="student-dropzone"
+                 onclick="document.getElementById('batch-file-input').click()"
+                 ondragover="handleZoneDragOver(event, 'student-dropzone')"
+                 ondragleave="handleZoneDragLeave(event, 'student-dropzone')"
+                 ondrop="handleStudentDrop(event)"
+                 class="border-2 border-dashed border-[var(--border)] hover:border-[var(--primary)] rounded-xl p-6 text-center bg-[var(--content)] transition-colors cursor-pointer space-y-3">
+              <input id="batch-file-input" type="file" multiple accept="image/*,.pdf,.docx,.doc,.txt" class="sr-only" onchange="handleBatchFiles(event.target.files)" />
+              <div class="w-11 h-11 rounded-full bg-[var(--card)] border border-[var(--border)] mx-auto flex items-center justify-center text-[var(--primary)]">
+                <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+              </div>
+              <div>
+                <p class="text-sm font-semibold text-[var(--foreground)]" data-i18n="dropHereTitle">拖放學生答卷到此處</p>
+                <div class="mt-2.5 flex flex-wrap items-center justify-center gap-2">
+                  <button type="button" onclick="event.stopPropagation(); document.getElementById('batch-file-input').click()" class="px-3.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)] text-xs font-medium shadow-sm transition-colors" data-i18n="browseBtn">選擇檔案 (Browse)</button>
+                  <button type="button" onclick="event.stopPropagation(); openAiSplitModal()" class="px-3.5 py-1.5 rounded-lg border border-[var(--primary)] bg-[var(--card)] text-[var(--primary)] hover:opacity-90 text-xs font-medium shadow-sm transition-opacity flex items-center gap-1.5">
+                    <span>✂</span>
+                    <span data-i18n="uploadCombinedSplitBtn">上載整班合併掃描檔並 AI 分拆</span>
+                  </button>
+                </div>
+              </div>
+              <div class="pt-1 flex flex-wrap items-center justify-center gap-1.5 text-xs">
+                <span class="text-[var(--muted-foreground)]" data-i18n="acceptedLabel">支援格式：</span>
+                <span class="px-2 py-0.5 rounded-full font-medium bg-[var(--success)] text-white">Images</span>
+                <span class="px-2 py-0.5 rounded-full font-medium bg-[var(--success)] text-white">PDF</span>
+                <span class="px-2 py-0.5 rounded-full font-medium bg-[var(--success)] text-white">DOCX</span>
+                <span class="px-2 py-0.5 rounded-full font-medium bg-[var(--secondary)] text-[var(--secondary-foreground)]">TXT</span>
+              </div>
+              <p class="text-xs text-[var(--muted-foreground)]" data-i18n="studentWorkLimitHint">最多可批量上載 50 份檔案 · 每份獨立批改（如全班掃描在同一個 PDF，請按下方 AI split 自動分拆）</p>
+            </div>
+
+            <!-- Uploaded Student List -->
+            <div id="student-files-list" class="hidden space-y-1.5 max-h-60 overflow-y-auto pr-1"></div>
+
+            <!-- Collapsible Direct Text Entry -->
+            <details class="rounded-lg border border-[var(--border)] bg-[var(--content)]">
+              <summary class="px-3.5 py-2 text-xs font-medium cursor-pointer select-none flex items-center justify-between text-[var(--muted-foreground)] hover:text-[var(--foreground)]">
+                <span data-i18n="directTextToggle">＋ 直接貼上 / 輸入學生文字或程式碼答卷</span>
+                <span class="text-xs font-mono">Text / Code</span>
+              </summary>
+              <div class="p-3.5 pt-2 border-t border-[var(--border)] space-y-2.5">
+                <div class="grid grid-cols-2 gap-2">
+                  <input id="manual-student-name" type="text" placeholder="學生姓名 (e.g. 陳小明)" class="px-2.5 py-1.5 rounded-md border border-[var(--border)] bg-[var(--card)] text-xs focus:outline-none focus:ring-1 focus:ring-[var(--primary)]" />
+                  <input id="manual-student-id" type="text" placeholder="班號 (e.g. 5A-01)" class="px-2.5 py-1.5 rounded-md border border-[var(--border)] bg-[var(--card)] text-xs focus:outline-none focus:ring-1 focus:ring-[var(--primary)]" />
+                </div>
+                <textarea id="manual-student-answer" rows="3" placeholder="貼上學生的計算步驟、SQL、程式碼或簡答內容..." class="w-full px-2.5 py-1.5 rounded-md border border-[var(--border)] bg-[var(--card)] text-xs font-mono focus:outline-none focus:ring-1 focus:ring-[var(--primary)]"></textarea>
+                <button type="button" onclick="addManualTextSubmission()" class="px-3.5 py-1.5 rounded-md bg-[var(--secondary)] text-[var(--secondary-foreground)] hover:opacity-90 text-xs font-medium" data-i18n="addTextPaperBtn">加入學生答卷清單</button>
+              </div>
+            </details>
+          </div>
+
+          <!-- 1B. Need to split a scan? Bar (Matching Sayo v3) -->
+          <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 space-y-2.5">
+            <div class="flex items-center justify-between">
+              <h3 class="text-xs font-semibold text-[var(--foreground)] flex items-center gap-1.5">
+                <svg class="w-3.5 h-3.5 text-[var(--muted-foreground)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>
+                <span data-i18n="needSplitTitle">需要分拆掃描檔？(Need to split a scan?)</span>
+              </h3>
+              <span class="text-xs text-[var(--muted-foreground)] hidden sm:inline" data-i18n="needSplitHint">全班合併 PDF / 多張相片自動按學生拆開</span>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <button type="button" onclick="openAiSplitModal()" class="px-3.5 py-2 rounded-lg border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)] text-xs font-medium flex items-center gap-2 transition-colors">
+                <span class="text-[var(--primary)]">✂</span>
+                <span>AI split</span>
+              </button>
+              <button type="button" onclick="openImgToPdfModal()" class="px-3.5 py-2 rounded-lg border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)] text-xs font-medium flex items-center gap-2 transition-colors">
+                <svg class="w-3.5 h-3.5 text-[var(--primary)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+                <span>Image → PDF</span>
+              </button>
+              <button type="button" onclick="openPdfEditorModal()" class="px-3.5 py-2 rounded-lg border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)] text-xs font-medium flex items-center gap-2 transition-colors">
+                <svg class="w-3.5 h-3.5 text-[var(--primary)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+                <span data-i18n="pdfEditorBtn">PDF / 答卷管理器</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- 1C. Reference Files (Optional): Question Paper + Marking Scheme Side-by-Side -->
+          <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 sm:p-5 space-y-3.5">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <h3 class="text-xs font-semibold text-[var(--foreground)] flex items-center gap-1.5">
+                <svg class="w-3.5 h-3.5 text-[var(--muted-foreground)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>
+                <span data-i18n="refFilesTitle">參考檔案（可選 · 上載後下一步自動用 AI 分析每題分數與評分建議）</span>
+              </h3>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <!-- Question Paper Dropzone -->
+              <div class="space-y-2">
+                <div class="flex items-center justify-between">
+                  <span class="text-xs font-semibold text-[var(--foreground)]" data-i18n="qpLabel">題目卷 (Question Paper)</span>
+                  <span id="qp-count" class="text-xs font-mono text-[var(--muted-foreground)]"></span>
+                </div>
+                <div id="qp-dropzone"
+                     onclick="document.getElementById('qp-file-input').click()"
+                     ondragover="handleZoneDragOver(event, 'qp-dropzone')"
+                     ondragleave="handleZoneDragLeave(event, 'qp-dropzone')"
+                     ondrop="handleRefDrop(event, 'questionPaper')"
+                     class="border border-dashed border-[var(--border)] hover:border-[var(--primary)] rounded-xl p-4 text-center bg-[var(--content)] cursor-pointer transition-colors space-y-2">
+                  <input id="qp-file-input" type="file" multiple accept=".docx,.doc,.pdf,image/*,.txt,.md" class="sr-only" onchange="handleRefFiles(event.target.files, 'questionPaper')" />
+                  <div class="w-8 h-8 rounded-full bg-[var(--card)] border border-[var(--border)] mx-auto flex items-center justify-center text-[var(--primary)]">
+                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+                  </div>
+                  <p class="text-xs font-medium text-[var(--foreground)]" data-i18n="dropHereShort">拖放檔案到此處</p>
+                  <button type="button" onclick="event.stopPropagation(); document.getElementById('qp-file-input').click()" class="px-3 py-1 rounded-md border border-[var(--border)] bg-[var(--card)] text-xs font-medium">Browse</button>
+                  <p class="text-xs text-[var(--muted-foreground)]">Word (.docx) / PDF / Images / TXT</p>
+                </div>
+                <div id="qp-files-list" class="space-y-1"></div>
+              </div>
+
+              <!-- Marking Scheme Dropzone -->
+              <div class="space-y-2">
+                <div class="flex items-center justify-between">
+                  <span class="text-xs font-semibold text-[var(--foreground)]" data-i18n="msLabel">評分參考 (Marking Scheme)</span>
+                  <span id="ms-count" class="text-xs font-mono text-[var(--muted-foreground)]"></span>
+                </div>
+                <div id="ms-dropzone"
+                     onclick="document.getElementById('ms-file-input').click()"
+                     ondragover="handleZoneDragOver(event, 'ms-dropzone')"
+                     ondragleave="handleZoneDragLeave(event, 'ms-dropzone')"
+                     ondrop="handleRefDrop(event, 'markingScheme')"
+                     class="border border-dashed border-[var(--border)] hover:border-[var(--primary)] rounded-xl p-4 text-center bg-[var(--content)] cursor-pointer transition-colors space-y-2">
+                  <input id="ms-file-input" type="file" multiple accept=".docx,.doc,.pdf,image/*,.txt,.md" class="sr-only" onchange="handleRefFiles(event.target.files, 'markingScheme')" />
+                  <div class="w-8 h-8 rounded-full bg-[var(--card)] border border-[var(--border)] mx-auto flex items-center justify-center text-[var(--primary)]">
+                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+                  </div>
+                  <p class="text-xs font-medium text-[var(--foreground)]" data-i18n="dropHereShort">拖放檔案到此處</p>
+                  <button type="button" onclick="event.stopPropagation(); document.getElementById('ms-file-input').click()" class="px-3 py-1 rounded-md border border-[var(--border)] bg-[var(--card)] text-xs font-medium">Browse</button>
+                  <p class="text-xs text-[var(--muted-foreground)]">Word (.docx) / PDF / Images / TXT</p>
+                </div>
+                <div id="ms-files-list" class="space-y-1"></div>
+              </div>
+            </div>
+
+            <!-- Inline Reference Upload Status Banner -->
+            <div id="ref-status-banner" class="hidden px-3 py-2 rounded-lg border text-xs leading-relaxed"></div>
+          </div>
+        </div>
+
+        <!-- RIGHT SIDEBAR PANEL (4 cols, matching Sayo v3) -->
+        <aside class="lg:col-span-4 space-y-4">
+          <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 sm:p-5 space-y-4">
+            <!-- History Button -->
+            <button type="button" onclick="openHistoryModal()" class="w-full py-2 px-3 rounded-lg border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)] text-xs font-semibold flex items-center justify-center gap-2 transition-colors">
+              <svg class="w-4 h-4 text-[var(--primary)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+              <span data-i18n="historyBtn">批改紀錄 (History)</span>
+              <span id="history-count-badge" class="px-1.5 py-0.2 rounded-full bg-[var(--card)] border border-[var(--border)] text-xs font-mono tabular-nums">0</span>
+            </button>
+
+            <!-- Grading Mode -->
+            <div class="space-y-1.5">
+              <label class="block text-xs font-semibold text-[var(--foreground)]" data-i18n="gradingModeLabel">批改模式 (Grading mode)</label>
+              <select id="opt-grading-mode" onchange="updateGradingOptions()" class="w-full px-3 py-2 rounded-lg border border-[var(--border)] bg-[var(--content)] text-[var(--foreground)] text-xs focus:outline-none focus:ring-1 focus:ring-[var(--primary)]">
+                <option value="quiz">1–5 頁日常小測 / 功課 (Daily quiz)</option>
+                <option value="exam">完整試卷 · HKDSE 步驟詳改 (Full exam)</option>
+                <option value="quick">快速核對 · 重點給分 (Quick check)</option>
+              </select>
+            </div>
+
+            <!-- Feedback Detail -->
+            <div class="space-y-1.5">
+              <label class="block text-xs font-semibold text-[var(--foreground)]" data-i18n="feedbackDetailLabel">評語詳盡度 (Feedback detail)</label>
+              <select id="opt-feedback-detail" onchange="updateGradingOptions()" class="w-full px-3 py-2 rounded-lg border border-[var(--border)] bg-[var(--content)] text-[var(--foreground)] text-xs focus:outline-none focus:ring-1 focus:ring-[var(--primary)]">
+                <option value="fuller">詳細評語與改善建議 (Fuller comments)</option>
+                <option value="concise">精簡重點條列 (Concise bullets)</option>
+                <option value="with_drill">詳細評語＋跟進練習題 (With practice drill)</option>
+              </select>
+            </div>
+
+            <!-- Feedback Language -->
+            <div class="space-y-1.5">
+              <label class="block text-xs font-semibold text-[var(--foreground)]" data-i18n="feedbackLangLabel">評語語言 (Feedback language)</label>
+              <select id="opt-feedback-lang" onchange="updateGradingOptions()" class="w-full px-3 py-2 rounded-lg border border-[var(--border)] bg-[var(--content)] text-[var(--foreground)] text-xs focus:outline-none focus:ring-1 focus:ring-[var(--primary)]">
+                <option value="zh">繁體中文（香港教學用語）</option>
+                <option value="en">English (Academic)</option>
+                <option value="bilingual">雙語對照（繁體中文 + English）</option>
+              </select>
+            </div>
+
+            <!-- Grading Skill / Strictness -->
+            <div class="space-y-1.5">
+              <label class="block text-xs font-semibold text-[var(--foreground)]" data-i18n="gradingSkillLabel">評分風格與自訂指令 (Grading skill)</label>
+              <select id="opt-strictness" onchange="updateGradingOptions()" class="w-full px-3 py-2 rounded-lg border border-[var(--border)] bg-[var(--content)] text-[var(--foreground)] text-xs focus:outline-none focus:ring-1 focus:ring-[var(--primary)]">
+                <option value="standard">標準（HKDSE 方法分 M / 答案分 A 並重）</option>
+                <option value="lenient">鼓勵性（重視解題思路與部分步驟分）</option>
+                <option value="strict">嚴格（嚴格扣減符號、單位與語法錯誤）</option>
+              </select>
+              <details class="rounded-lg border border-[var(--border)] bg-[var(--content)]">
+                <summary class="px-3 py-2 text-xs text-[var(--muted-foreground)] cursor-pointer select-none flex items-center justify-between">
+                  <span data-i18n="customSkillToggle">⚙ 自訂老師評分要求 (My Grading Skills)</span>
+                </summary>
+                <div class="p-2.5 pt-1 border-t border-[var(--border)]">
+                  <textarea id="opt-custom-skill" rows="3" oninput="updateGradingOptions()" placeholder="例如：數學題若漏寫單位扣 0.5 分；SQL 關鍵字大小寫不扣分；評語語氣要正面鼓勵..." class="w-full px-2.5 py-1.5 rounded-md border border-[var(--border)] bg-[var(--card)] text-xs focus:outline-none focus:ring-1 focus:ring-[var(--primary)]"></textarea>
+                </div>
+              </details>
+            </div>
+
+            <!-- Primary CTA: Prepare rubric > -->
+            <div class="pt-2 border-t border-[var(--border)] space-y-2">
+              <button type="button" id="btn-prepare-rubric" onclick="prepareRubricAndProceed()" class="w-full py-2.5 px-4 rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-95 transition-opacity text-sm font-semibold flex items-center justify-center gap-2 shadow-sm">
+                <span data-i18n="prepareRubricBtn">準備評分準則 (Prepare rubric) ›</span>
+              </button>
+              <p id="prepare-rubric-hint" class="text-xs text-center text-[var(--muted-foreground)]" data-i18n="uploadStudentFirstHint">請先上載學生答卷或參考檔案（亦可直接進入步驟 2 編輯準則）</p>
+            </div>
+          </div>
+        </aside>
+
+      </div>
+    </section>
+
+    <!-- ==================== STEP 2: REVIEW MARKING SCHEME ==================== -->
+    <section id="view-step-2" class="hidden space-y-4">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-[var(--border)]">
+        <div>
+          <h2 class="text-base font-semibold text-[var(--foreground)]" data-i18n="step2Heading">審閱 AI 分析的每題評分準則與建議 (Review marking scheme)</h2>
+          <p class="text-xs text-[var(--muted-foreground)] mt-0.5" data-i18n="step2Sub">AI 會自動從題目卷／Marking Scheme 拆解每題滿分、M/A/C 給分點與評分建議，你可自由修改後再開始批改。</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <button type="button" id="btn-analyze-scheme" onclick="analyzeMarkingScheme(false)" class="px-3 py-1.5 rounded-lg border border-[var(--primary)] bg-[var(--card)] text-[var(--primary)] hover:opacity-90 text-xs font-semibold flex items-center gap-1.5">
+            <span>✨</span>
+            <span id="btn-analyze-scheme-text" data-i18n="reanalyzeSchemeBtn">AI 分析每題分數與評分建議</span>
+          </button>
+          <button type="button" onclick="addRubricQuestion()" class="px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--content)] text-xs font-medium" data-i18n="addQuestionBtn">+ 新增題目</button>
+        </div>
+      </div>
+
+      <!-- Analysis Status Banner -->
+      <div id="step2-status-banner" class="hidden px-4 py-2.5 rounded-xl border text-xs leading-relaxed"></div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        <!-- Left: Per-Question Structured Rubric & Grading Suggestions (8 cols) -->
+        <div class="lg:col-span-8 space-y-3">
+          <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 flex flex-wrap items-center justify-between gap-3">
+            <div class="flex-1 min-w-[200px]">
+              <label class="block text-xs text-[var(--muted-foreground)] mb-1" data-i18n="quizTitleLabel">小測 / 試卷名稱</label>
+              <input id="input-quiz-title" type="text" placeholder="輸入試卷名稱（或讓 AI 自動從題目卷偵測）..." oninput="updateQuizMeta()" class="w-full px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--content)] text-sm font-medium focus:outline-none focus:ring-1 focus:ring-[var(--primary)]" />
+            </div>
+            <div class="flex items-center gap-2">
+              <span class="text-xs text-[var(--muted-foreground)]" data-i18n="totalQuestionsLabel">題數：</span>
+              <span id="step2-q-count" class="px-2 py-0.5 rounded-md bg-[var(--content)] border border-[var(--border)] font-mono text-xs font-bold tabular-nums">0</span>
+              <span id="total-max-marks-badge" class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-[var(--secondary)] text-[var(--secondary-foreground)] tabular-nums">總分: 0</span>
+            </div>
+          </div>
+
+          <div id="rubric-questions-list" class="space-y-3"></div>
+        </div>
+
+        <!-- Right: Raw Reference Text & Start Marking CTA (4 cols) -->
+        <div class="lg:col-span-4 space-y-4">
+          <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 space-y-3">
+            <div class="flex items-center justify-between">
+              <h3 class="text-xs font-semibold" data-i18n="rawSchemeTextTitle">完整題目與評分參考原文</h3>
+              <button type="button" onclick="goToStep(1)" class="text-xs text-[var(--link)] hover:underline" data-i18n="manageFilesLink">管理檔案</button>
+            </div>
+            <div id="step2-ref-pills" class="flex flex-wrap gap-1.5"></div>
+            <textarea id="input-marking-scheme" rows="10" placeholder="可在此直接貼上或微調 Marking Scheme 原文，再按上方「AI 分析每題分數與評分建議」..." oninput="updateQuizMeta()" class="w-full px-3 py-2 rounded-lg border border-[var(--border)] bg-[var(--content)] text-[var(--foreground)] text-xs font-mono leading-relaxed focus:outline-none focus:ring-1 focus:ring-[var(--primary)]"></textarea>
+          </div>
+
+          <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 space-y-3">
+            <div class="flex items-center justify-between text-xs">
+              <span class="text-[var(--muted-foreground)]" data-i18n="readyScriptsLabel">準備批改學生答卷</span>
+              <span id="step2-student-count" class="font-mono font-bold tabular-nums">0 份</span>
+            </div>
+            <button type="button" id="btn-start-marking" onclick="runBatchGrading()" class="w-full py-2.5 px-4 rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-95 transition-opacity text-sm font-semibold flex items-center justify-center gap-2 shadow-sm">
+              <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+              <span id="btn-start-marking-label" data-i18n="startMarkingBtn">開始 AI 批量批改 ›</span>
+            </button>
+            <button type="button" onclick="goToStep(1)" class="w-full py-2 px-3 rounded-lg border border-[var(--border)] bg-[var(--content)] hover:bg-[var(--card)] text-xs font-medium" data-i18n="backToUploadBtn">← 返回上載檔案</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== STEP 3: RESULTS (REVIEW + ANALYTICS) ==================== -->
+    <section id="view-step-3" class="hidden space-y-4">
+      <!-- Sub-tab Bar inside Results -->
+      <div class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[var(--border)]">
+        <div class="flex items-center gap-1.5 bg-[var(--card)] border border-[var(--border)] rounded-lg p-1">
+          <button type="button" id="subtab-review" onclick="switchResultsSubtab('review')" class="px-3 py-1.5 rounded-md text-xs font-semibold transition-colors" data-i18n="subtabReview">逐份對照審閱</button>
+          <button type="button" id="subtab-analytics" onclick="switchResultsSubtab('analytics')" class="px-3 py-1.5 rounded-md text-xs font-semibold transition-colors" data-i18n="subtabAnalytics">全班分析與匯出</button>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <button type="button" onclick="saveCurrentSessionToHistory()" class="px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--content)] text-xs font-medium" data-i18n="saveHistoryBtn">💾 儲存至紀錄</button>
+          <button type="button" onclick="exportClassCSV()" class="px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--content)] text-xs font-medium" data-i18n="exportCsvBtn">匯出全班 CSV</button>
+          <button type="button" onclick="runBatchGrading()" class="px-3 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-95 text-xs font-semibold" data-i18n="regradePendingBtn">⚡ 批改未評試卷</button>
+        </div>
+      </div>
+
+      <!-- 3A. SIDE-BY-SIDE INDIVIDUAL REVIEW -->
+      <div id="results-pane-review" class="space-y-4">
+        <!-- Student Pills Strip -->
+        <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5" id="review-student-pills"></div>
+          <div class="flex items-center gap-2 shrink-0">
+            <button type="button" onclick="gradeCurrentStudent()" id="btn-regrade-single" class="px-3 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 text-xs font-medium flex items-center gap-1.5">
+              <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+              <span data-i18n="aiGradeThisBtn">AI 批改此份</span>
+            </button>
+            <button type="button" onclick="openPrintReport()" class="px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--content)] hover:bg-[var(--card)] text-xs font-medium flex items-center gap-1.5">
+              <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
+              <span data-i18n="printReportBtn">列印評語單</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Split View -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+          <!-- Left Script Viewer -->
+          <div class="lg:col-span-6 bg-[var(--card)] border border-[var(--border)] rounded-xl overflow-hidden flex flex-col">
+            <div class="px-4 py-2.5 border-b border-[var(--border)] bg-[var(--sidebar)] flex flex-wrap items-center justify-between gap-2">
+              <div class="flex items-center gap-2 min-w-0">
+                <span class="text-xs font-semibold truncate" id="viewer-student-header">學生試卷預覽</span>
+                <span id="viewer-file-badge" class="px-1.5 py-0.5 rounded text-xs bg-[var(--content)] border border-[var(--border)] text-[var(--muted-foreground)]">—</span>
+                <span id="viewer-page-badge" class="hidden px-1.5 py-0.5 rounded text-xs bg-[var(--secondary)] text-[var(--secondary-foreground)] font-mono"></span>
+              </div>
+              <div class="flex items-center gap-1 shrink-0">
+                <!-- Multi-image pager -->
+                <div id="viewer-multi-pager" class="hidden items-center gap-1 mr-1">
+                  <button type="button" onclick="stepViewerPage(-1)" class="w-6 h-6 rounded hover:bg-[var(--content)] text-xs font-bold">‹</button>
+                  <span id="viewer-multi-label" class="text-xs font-mono tabular-nums">1/1</span>
+                  <button type="button" onclick="stepViewerPage(1)" class="w-6 h-6 rounded hover:bg-[var(--content)] text-xs font-bold">›</button>
+                </div>
+                <!-- Image zoom -->
+                <div id="viewer-zoom-controls" class="hidden flex items-center gap-1">
+                  <button type="button" onclick="adjustZoom(-0.15)" class="w-7 h-7 rounded hover:bg-[var(--content)] flex items-center justify-center text-xs font-bold">−</button>
+                  <span id="viewer-zoom-label" class="text-xs font-mono tabular-nums w-10 text-center text-[var(--muted-foreground)]">100%</span>
+                  <button type="button" onclick="adjustZoom(0.15)" class="w-7 h-7 rounded hover:bg-[var(--content)] flex items-center justify-center text-xs font-bold">+</button>
+                  <button type="button" onclick="rotateViewer()" class="w-7 h-7 rounded hover:bg-[var(--content)] flex items-center justify-center text-xs">↻</button>
+                  <button type="button" onclick="resetViewer()" class="px-2 h-7 rounded hover:bg-[var(--content)] text-xs text-[var(--muted-foreground)]" data-i18n="resetBtn">重設</button>
+                </div>
+              </div>
+            </div>
+            <div id="script-viewer-body" class="script-canvas-bg p-4 min-h-[460px] lg:max-h-[760px] overflow-auto flex items-start justify-center"></div>
+          </div>
+
+          <!-- Right Feedback & Review Pane -->
+          <div class="lg:col-span-6 space-y-4">
+            <div id="review-empty-state" class="hidden bg-[var(--card)] border border-[var(--border)] rounded-xl p-8 text-center space-y-3">
+              <div class="w-12 h-12 rounded-full bg-[var(--content)] border border-[var(--border)] mx-auto flex items-center justify-center text-[var(--primary)]">
+                <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+              </div>
+              <h3 class="text-sm font-semibold" data-i18n="pendingTitle">此試卷尚未批改</h3>
+              <p class="text-xs text-[var(--muted-foreground)] max-w-sm mx-auto" data-i18n="pendingDesc">點擊下方按鈕，AI 將根據步驟 2 的評分準則進行步驟分析、分配方法分與答案分，並生成針對性改善建議。</p>
+              <button type="button" onclick="gradeCurrentStudent()" class="px-4 py-2 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-semibold hover:opacity-95" data-i18n="runSingleGradeCta">立即開始 AI 批改</button>
+            </div>
+
+            <div id="review-feedback-panel" class="hidden space-y-4">
+              <!-- Score Header -->
+              <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 flex flex-wrap items-center justify-between gap-4">
+                <div class="flex items-center gap-3.5">
+                  <div class="w-14 h-14 rounded-xl bg-[var(--content)] border border-[var(--border)] flex flex-col items-center justify-center">
+                    <span id="review-total-score" class="text-xl font-bold tabular-nums text-[var(--foreground)]">0</span>
+                    <span id="review-max-score" class="text-xs text-[var(--muted-foreground)] tabular-nums">/ 0</span>
+                  </div>
+                  <div>
+                    <div class="flex items-center gap-2">
+                      <h3 id="review-student-name" class="text-sm font-semibold">—</h3>
+                      <span id="review-student-id" class="text-xs font-mono text-[var(--muted-foreground)]"></span>
+                      <span id="review-grade-pill" class="px-2 py-0.5 rounded-full text-xs font-semibold bg-[var(--secondary)] text-[var(--secondary-foreground)]">0%</span>
+                    </div>
+                    <p class="text-xs text-[var(--muted-foreground)] mt-0.5" data-i18n="reviewEditHint">AI 初評完成 · 老師可自由微調各題分數、給分標籤與評語</p>
+                  </div>
+                </div>
+                <button type="button" id="btn-toggle-reviewed" onclick="toggleReviewedStatus()" class="px-3.5 py-2 rounded-lg border text-xs font-semibold transition-colors flex items-center gap-1.5">
+                  <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="20 6 9 17 4 12"/></svg>
+                  <span id="btn-toggle-reviewed-text">標記為已覆核</span>
+                </button>
+              </div>
+
+              <!-- Per-Question Breakdown -->
+              <div class="space-y-3">
+                <div class="flex items-center justify-between px-1">
+                  <h4 class="text-xs font-semibold uppercase tracking-wider text-[var(--muted-foreground)]" data-i18n="perQuestionHeader">逐題步驟評分（點擊 M/A/C 標籤可微調）</h4>
+                  <span class="text-xs text-[var(--muted-foreground)]" data-i18n="autoSumHint">修改單題分數將自動重計總分</span>
+                </div>
+                <div id="review-questions-container" class="space-y-3"></div>
+              </div>
+
+              <!-- Overall Feedback -->
+              <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 space-y-3.5">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <h4 class="text-sm font-semibold" data-i18n="overallFeedbackHeader">整體表現與改善建議</h4>
+                  <div class="flex flex-wrap items-center gap-1.5">
+                    <span class="text-xs text-[var(--muted-foreground)]">✨</span>
+                    <button type="button" onclick="refineFeedback('encouraging')" class="px-2 py-1 rounded-md border border-[var(--border)] bg-[var(--content)] hover:bg-[var(--card)] text-xs transition-colors" data-i18n="refineEncouraging">語氣更鼓勵</button>
+                    <button type="button" onclick="refineFeedback('concise')" class="px-2 py-1 rounded-md border border-[var(--border)] bg-[var(--content)] hover:bg-[var(--card)] text-xs transition-colors" data-i18n="refineConcise">更精簡</button>
+                    <button type="button" onclick="refineFeedback('steps')" class="px-2 py-1 rounded-md border border-[var(--border)] bg-[var(--content)] hover:bg-[var(--card)] text-xs transition-colors" data-i18n="refineSteps">加練習題</button>
+                  </div>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div class="p-3 rounded-lg bg-[var(--content)] border border-[var(--border)]">
+                    <label class="block text-xs font-semibold text-[var(--success)] mb-1" data-i18n="strengthsLabel">✓ 表現亮點 (Strengths)</label>
+                    <textarea id="edit-strengths" rows="3" class="w-full bg-transparent text-xs text-[var(--foreground)] focus:outline-none resize-y" oninput="saveOverallEdits()"></textarea>
+                  </div>
+                  <div class="p-3 rounded-lg bg-[var(--content)] border border-[var(--border)]">
+                    <label class="block text-xs font-semibold text-[var(--warning)] mb-1" data-i18n="weaknessesLabel">! 需改善之處 (Weaknesses)</label>
+                    <textarea id="edit-weaknesses" rows="3" class="w-full bg-transparent text-xs text-[var(--foreground)] focus:outline-none resize-y" oninput="saveOverallEdits()"></textarea>
+                  </div>
+                </div>
+                <div class="p-3 rounded-lg bg-[var(--content)] border border-[var(--border)]">
+                  <label class="block text-xs font-semibold text-[var(--primary)] mb-1" data-i18n="suggestionsLabel">→ 改善建議與跟進方向 (Improvement Plan)</label>
+                  <textarea id="edit-suggestions" rows="3" class="w-full bg-transparent text-xs text-[var(--foreground)] focus:outline-none resize-y" oninput="saveOverallEdits()"></textarea>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 3B. CLASS ANALYTICS & GRADEBOOK -->
+      <div id="results-pane-analytics" class="hidden space-y-5">
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4" id="analytics-kpis"></div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 space-y-3">
+            <h3 class="text-sm font-semibold" data-i18n="distChartTitle">分數分佈圖 (Score Distribution)</h3>
+            <div id="chart-distribution" class="w-full overflow-x-auto"></div>
+          </div>
+          <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 space-y-3">
+            <h3 class="text-sm font-semibold" data-i18n="qAccuracyChartTitle">各題平均得分率 (Per-Question Mastery)</h3>
+            <div id="chart-question-mastery" class="space-y-3"></div>
+          </div>
+        </div>
+
+        <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 space-y-3">
+          <h3 class="text-sm font-semibold" data-i18n="misconceptionsTitle">常見概念錯誤與下堂教學建議 (Common Misconceptions)</h3>
+          <div id="misconceptions-list" class="grid grid-cols-1 md:grid-cols-3 gap-3"></div>
+        </div>
+
+        <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl overflow-hidden">
+          <div class="px-4 py-3 border-b border-[var(--border)] flex flex-wrap items-center justify-between gap-2">
+            <h3 class="text-sm font-semibold" data-i18n="gradebookTitle">全班成績總表</h3>
+            <input id="gradebook-search" type="text" placeholder="搜尋學生姓名或班號..." class="px-2.5 py-1.5 rounded-md border border-[var(--border)] bg-[var(--content)] text-xs focus:outline-none focus:ring-1 focus:ring-[var(--primary)]" oninput="renderAnalytics()" />
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr class="bg-[var(--content)] border-b border-[var(--border)] text-[var(--muted-foreground)]">
+                  <th class="py-2.5 px-4 font-semibold" data-i18n="thStudent">學生</th>
+                  <th class="py-2.5 px-3 font-semibold" data-i18n="thStatus">狀態</th>
+                  <th class="py-2.5 px-3 font-semibold text-right" data-i18n="thScore">總分</th>
+                  <th class="py-2.5 px-3 font-semibold text-right" data-i18n="thPercent">百分比</th>
+                  <th class="py-2.5 px-4 font-semibold" data-i18n="thSummary">主要改善重點</th>
+                  <th class="py-2.5 px-4 font-semibold text-right" data-i18n="thAction">操作</th>
+                </tr>
+              </thead>
+              <tbody id="gradebook-tbody" class="divide-y divide-[var(--border)]"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- ==================== MODAL 1: AI SPLIT (COMBINED SCAN -> PER STUDENT) ==================== -->
+  <div id="ai-split-modal" class="hidden fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-3 sm:p-5" onclick="if(event.target===this) closeAiSplitModal()">
+    <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl max-w-4xl w-full max-h-[90vh] flex flex-col shadow-xl overflow-hidden">
+      <div class="px-5 py-3.5 border-b border-[var(--border)] flex items-center justify-between">
+        <div>
+          <h3 class="text-sm font-semibold flex items-center gap-2">
+            <span class="text-[var(--primary)]">✂</span>
+            <span data-i18n="aiSplitTitle">AI Split — 智能分拆整班掃描答卷</span>
+          </h3>
+          <p class="text-xs text-[var(--muted-foreground)] mt-0.5" data-i18n="aiSplitSub">上載整班合併的 PDF 或多張掃描圖片，由 AI 自動辨識每位學生姓名與頁碼範圍（或按固定頁數快速分拆）。</p>
+        </div>
+        <button type="button" onclick="closeAiSplitModal()" class="text-[var(--muted-foreground)] hover:text-[var(--foreground)] text-sm px-2">✕</button>
+      </div>
+
+      <div class="p-5 overflow-y-auto space-y-4 flex-1">
+        <!-- Upload Combined File Zone -->
+        <div id="split-dropzone"
+             onclick="document.getElementById('split-file-input').click()"
+             ondragover="handleZoneDragOver(event, 'split-dropzone')"
+             ondragleave="handleZoneDragLeave(event, 'split-dropzone')"
+             ondrop="handleSplitSourceDrop(event)"
+             class="border-2 border-dashed border-[var(--border)] hover:border-[var(--primary)] rounded-xl p-4 text-center bg-[var(--content)] cursor-pointer transition-colors">
+          <input id="split-file-input" type="file" multiple accept=".pdf,image/*" class="sr-only" onchange="handleSplitSourceFiles(event.target.files)" />
+          <p class="text-xs font-semibold text-[var(--foreground)]" data-i18n="splitUploadHint">點擊或拖放「整班合併 PDF」或「多張掃描試卷圖片 (JPG/PNG)」</p>
+          <p id="split-source-summary" class="text-xs text-[var(--muted-foreground)] mt-1">尚未選擇來源檔案</p>
+        </div>
+
+        <!-- Split Controls Bar -->
+        <div id="split-controls-bar" class="hidden bg-[var(--content)] border border-[var(--border)] rounded-xl p-3.5 space-y-3">
+          <div class="flex flex-wrap items-end justify-between gap-3">
+            <div class="flex flex-wrap items-end gap-3">
+              <div>
+                <label class="block text-xs text-[var(--muted-foreground)] mb-1" data-i18n="splitTotalPagesLabel">總頁數</label>
+                <input id="split-total-pages" type="number" min="1" max="200" value="4" onchange="onSplitTotalPagesChange()" class="w-20 px-2.5 py-1.5 rounded-md border border-[var(--border)] bg-[var(--card)] text-xs font-mono tabular-nums" />
+              </div>
+              <div>
+                <label class="block text-xs text-[var(--muted-foreground)] mb-1" data-i18n="splitFixedPerLabel">每位學生頁數（固定分拆用）</label>
+                <div class="flex items-center gap-1.5">
+                  <input id="split-pages-per-student" type="number" min="1" max="30" value="2" class="w-16 px-2.5 py-1.5 rounded-md border border-[var(--border)] bg-[var(--card)] text-xs font-mono tabular-nums" />
+                  <button type="button" onclick="applyFixedPageSplit()" class="px-3 py-1.5 rounded-md border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)] text-xs font-medium" data-i18n="applyFixedSplitBtn">按固定頁數分拆</button>
+                </div>
+              </div>
+            </div>
+            <button type="button" id="btn-run-ai-split" onclick="runAiAutoSplit()" class="px-4 py-2 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-95 text-xs font-semibold flex items-center gap-1.5 shadow-sm">
+              <span>✨</span>
+              <span id="btn-run-ai-split-text" data-i18n="runAiSplitBtn">AI 自動辨識學生與頁碼</span>
+            </button>
+          </div>
+          <div id="split-status-banner" class="hidden px-3 py-2 rounded-lg border text-xs"></div>
+        </div>
+
+        <!-- Split Results Editor + Preview -->
+        <div id="split-editor-area" class="hidden grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+          <div class="lg:col-span-7 space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-semibold" data-i18n="splitDetectedLabel">分拆預覽（可直接修改學生姓名、班號與起訖頁碼）</span>
+              <button type="button" onclick="addSplitRow()" class="text-xs text-[var(--link)] hover:underline" data-i18n="addSplitRowBtn">+ 新增學生分組</button>
+            </div>
+            <div id="split-rows-list" class="space-y-2 max-h-72 overflow-y-auto pr-1"></div>
+          </div>
+          <div class="lg:col-span-5 bg-[var(--content)] border border-[var(--border)] rounded-lg overflow-hidden">
+            <div class="px-3 py-1.5 border-b border-[var(--border)] text-xs font-medium text-[var(--muted-foreground)] flex justify-between">
+              <span data-i18n="splitPreviewHeader">頁面預覽</span>
+              <span id="split-preview-page-info" class="font-mono"></span>
+            </div>
+            <div id="split-preview-box" class="p-2 h-72 overflow-auto flex items-center justify-center"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="px-5 py-3 border-t border-[var(--border)] flex items-center justify-between gap-2 bg-[var(--sidebar)]">
+        <span id="split-footer-count" class="text-xs text-[var(--muted-foreground)]"></span>
+        <div class="flex items-center gap-2">
+          <button type="button" onclick="closeAiSplitModal()" class="px-3.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)] text-xs font-medium" data-i18n="cancelBtn">取消</button>
+          <button type="button" id="btn-confirm-split" onclick="confirmAiSplit()" class="px-4 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-semibold disabled:opacity-50" disabled data-i18n="confirmSplitBtn">確認分拆並加入學生答卷</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL 2: IMAGE -> PDF CONVERTER ==================== -->
+  <div id="img2pdf-modal" class="hidden fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4" onclick="if(event.target===this) closeImgToPdfModal()">
+    <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl max-w-xl w-full max-h-[85vh] flex flex-col shadow-xl overflow-hidden">
+      <div class="px-5 py-3.5 border-b border-[var(--border)] flex items-center justify-between">
+        <h3 class="text-sm font-semibold" data-i18n="img2pdfTitle">Image → PDF（多張相片合併為單一 PDF）</h3>
+        <button type="button" onclick="closeImgToPdfModal()" class="text-[var(--muted-foreground)] hover:text-[var(--foreground)] text-sm">✕</button>
+      </div>
+      <div class="p-5 overflow-y-auto space-y-4">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs text-[var(--muted-foreground)] mb-1" data-i18n="img2pdfNameLabel">輸出檔名 / 學生姓名</label>
+            <input id="img2pdf-filename" type="text" placeholder="e.g. 5A01_ChanTaiMan" class="w-full px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--content)] text-xs" />
+          </div>
+          <div class="flex items-end">
+            <button type="button" onclick="document.getElementById('img2pdf-input').click()" class="w-full py-1.5 px-3 rounded-lg border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)] text-xs font-medium" data-i18n="img2pdfSelectBtn">+ 選擇試卷圖片 (JPG/PNG)</button>
+            <input id="img2pdf-input" type="file" multiple accept="image/*" class="sr-only" onchange="handleImg2PdfFiles(event.target.files)" />
+          </div>
+        </div>
+        <div id="img2pdf-list" class="space-y-1.5 max-h-56 overflow-y-auto"></div>
+      </div>
+      <div class="px-5 py-3 border-t border-[var(--border)] flex flex-wrap justify-end gap-2 bg-[var(--sidebar)]">
+        <button type="button" onclick="closeImgToPdfModal()" class="px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)] text-xs" data-i18n="cancelBtn">取消</button>
+        <button type="button" onclick="buildPdfFromImages(true)" class="px-3.5 py-1.5 rounded-lg border border-[var(--primary)] bg-[var(--card)] text-[var(--primary)] text-xs font-semibold" data-i18n="img2pdfDownloadBtn">下載 PDF</button>
+        <button type="button" onclick="buildPdfFromImages(false)" class="px-4 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-semibold" data-i18n="img2pdfAddBtn">合併並加入學生答卷</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL 3: PDF / SCRIPT EDITOR ==================== -->
+  <div id="pdf-editor-modal" class="hidden fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4" onclick="if(event.target===this) closePdfEditorModal()">
+    <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl max-w-2xl w-full max-h-[85vh] flex flex-col shadow-xl overflow-hidden">
+      <div class="px-5 py-3.5 border-b border-[var(--border)] flex items-center justify-between">
+        <div>
+          <h3 class="text-sm font-semibold" data-i18n="pdfEditorTitle">PDF / 學生答卷管理器</h3>
+          <p class="text-xs text-[var(--muted-foreground)] mt-0.5" data-i18n="pdfEditorSub">批量修改學生姓名、班號、頁碼範圍，或將多張圖片答卷合併為同一位學生。</p>
+        </div>
+        <button type="button" onclick="closePdfEditorModal()" class="text-[var(--muted-foreground)] hover:text-[var(--foreground)] text-sm">✕</button>
+      </div>
+      <div class="p-5 overflow-y-auto space-y-3 flex-1">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <button type="button" onclick="mergeSelectedImagesInEditor()" class="px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)] text-xs font-medium" data-i18n="mergeSelectedBtn">合併已勾選的圖片為同一份學生答卷</button>
+          <span class="text-xs text-[var(--muted-foreground)]" id="pdf-editor-count"></span>
+        </div>
+        <div id="pdf-editor-list" class="space-y-2"></div>
+      </div>
+      <div class="px-5 py-3 border-t border-[var(--border)] flex justify-end bg-[var(--sidebar)]">
+        <button type="button" onclick="closePdfEditorModal()" class="px-4 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-semibold" data-i18n="doneBtn">完成</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL 4: HISTORY ==================== -->
+  <div id="history-modal" class="hidden fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4" onclick="if(event.target===this) closeHistoryModal()">
+    <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl max-w-lg w-full max-h-[80vh] flex flex-col shadow-xl overflow-hidden">
+      <div class="px-5 py-3.5 border-b border-[var(--border)] flex items-center justify-between">
+        <h3 class="text-sm font-semibold" data-i18n="historyTitle">批改紀錄 (History)</h3>
+        <button type="button" onclick="closeHistoryModal()" class="text-[var(--muted-foreground)] hover:text-[var(--foreground)] text-sm">✕</button>
+      </div>
+      <div id="history-list" class="p-5 overflow-y-auto space-y-2.5 flex-1"></div>
+      <div class="px-5 py-3 border-t border-[var(--border)] flex justify-between bg-[var(--sidebar)]">
+        <button type="button" onclick="saveCurrentSessionToHistory()" class="px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)] text-xs font-medium" data-i18n="saveCurrentNowBtn">💾 儲存目前工作台</button>
+        <button type="button" onclick="closeHistoryModal()" class="px-3.5 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-semibold" data-i18n="closeBtn">關閉</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL 5: AI ENGINE SETTINGS ==================== -->
+  <div id="settings-modal" class="hidden fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4" onclick="if(event.target===this) closeSettingsModal()">
+    <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl max-w-md w-full p-5 space-y-4 shadow-xl">
+      <div class="flex items-center justify-between pb-2 border-b border-[var(--border)]">
+        <h3 class="text-sm font-semibold" data-i18n="settingsTitle">AI 引擎與 API 設定</h3>
+        <button type="button" onclick="closeSettingsModal()" class="text-[var(--muted-foreground)] hover:text-[var(--foreground)] text-sm">✕</button>
+      </div>
+      <div class="space-y-3 text-xs">
+        <div>
+          <label class="block font-medium text-[var(--muted-foreground)] mb-1" data-i18n="engineModeLabel">運作模式</label>
+          <select id="setting-provider" class="w-full px-3 py-2 rounded-lg border border-[var(--border)] bg-[var(--content)] text-[var(--foreground)]" onchange="toggleApiKeyFields()">
+            <option value="demo">示範模式 Demo Mode（免 API Key · 本地拆解與模擬批改）</option>
+            <option value="gemini">Google Gemini API（推薦：原生支援 PDF/圖片 AI Split、分析 Marking Scheme 與改卷）</option>
+            <option value="openai">OpenAI API（GPT-4o / GPT-4o-mini，支援圖片、Word 與文字）</option>
+          </select>
+        </div>
+        <div id="api-key-section" class="hidden space-y-3">
+          <div>
+            <label class="block font-medium text-[var(--muted-foreground)] mb-1">API Key</label>
+            <input id="setting-api-key" type="password" placeholder="貼上你的 Gemini 或 OpenAI API Key..." class="w-full px-3 py-2 rounded-lg border border-[var(--border)] bg-[var(--content)] text-[var(--foreground)] font-mono" />
+            <p class="text-xs text-[var(--muted-foreground)] mt-1" data-i18n="apiKeyNote">金鑰只會保存在你的瀏覽器本機，直接傳送至所選 AI 供應商。</p>
+          </div>
+          <div>
+            <label class="block font-medium text-[var(--muted-foreground)] mb-1" data-i18n="modelLabel">模型選擇</label>
+            <select id="setting-model" class="w-full px-3 py-2 rounded-lg border border-[var(--border)] bg-[var(--content)] text-[var(--foreground)]"></select>
+          </div>
+        </div>
+      </div>
+      <div class="pt-2 border-t border-[var(--border)] flex justify-end gap-2">
+        <button type="button" onclick="closeSettingsModal()" class="px-3.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--content)] text-xs font-medium" data-i18n="cancelBtn">取消</button>
+        <button type="button" onclick="saveSettings()" class="px-4 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-semibold" data-i18n="saveBtn">儲存設定</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL 6: PRINTABLE REPORT ==================== -->
+  <div id="print-modal" class="hidden fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4" onclick="if(event.target===this) closePrintModal()">
+    <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl max-w-2xl w-full max-h-[88vh] flex flex-col shadow-xl overflow-hidden">
+      <div class="px-5 py-3 border-b border-[var(--border)] flex items-center justify-between no-print">
+        <h3 class="text-sm font-semibold" data-i18n="printPreviewTitle">學生個人評語報告預覽</h3>
+        <div class="flex items-center gap-2">
+          <button type="button" onclick="window.print()" class="px-3 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-semibold" data-i18n="printNowBtn">列印 / 另存 PDF</button>
+          <button type="button" onclick="closePrintModal()" class="px-2.5 py-1.5 rounded-lg border border-[var(--border)] text-xs">✕</button>
+        </div>
+      </div>
+      <div id="print-report-area" class="p-6 overflow-y-auto space-y-4 text-xs leading-relaxed"></div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="hidden fixed bottom-4 right-4 z-50 px-4 py-2.5 rounded-lg bg-[var(--foreground)] text-[var(--background)] text-xs font-medium shadow-lg transition-all"></div>
+
+  <script>
+    // ==================== SAFE STORAGE (SANDBOX-COMPATIBLE) ====================
+    function safeStorageGet(key, fallback) {
+      try {
+        const val = window.localStorage.getItem(key);
+        return val !== null ? val : fallback;
+      } catch (_) {
+        return fallback;
+      }
+    }
+
+    function safeStorageSet(key, val) {
+      try {
+        window.localStorage.setItem(key, val);
+      } catch (_) {}
+    }
+
+    // ==================== I18N DICTIONARY ====================
+    const I18N = {
+      zh: {
+        stepUpload: "上載檔案",
+        stepScheme: "審閱評分準則",
+        stepResults: "批改結果",
+        heroTitle: "AI Marker 智能改卷工作台",
+        heroTag: "數理 / ICT 步驟批改",
+        heroSub: "上載學生答卷（支援 AI 自動分拆整班掃描檔）與題目／Marking Scheme，自動拆解每題分數與評分建議。",
+        studentWorkLabel: "學生答卷 (Student work)",
+        clearAllBtn: "清空全部",
+        dropHereTitle: "拖放學生答卷到此處",
+        browseBtn: "選擇檔案 (Browse)",
+        uploadCombinedSplitBtn: "上載整班合併掃描檔並 AI 分拆",
+        acceptedLabel: "支援格式：",
+        studentWorkLimitHint: "最多可批量上載 50 份檔案 · 每份獨立批改（如全班掃描在同一個 PDF，請按下方 AI split 自動分拆）",
+        directTextToggle: "＋ 直接貼上 / 輸入學生文字或程式碼答卷",
+        addTextPaperBtn: "加入學生答卷清單",
+        needSplitTitle: "需要分拆掃描檔？(Need to split a scan?)",
+        needSplitHint: "全班合併 PDF / 多張相片自動按學生拆開",
+        pdfEditorBtn: "PDF / 答卷管理器",
+        refFilesTitle: "參考檔案（可選 · 上載後下一步自動用 AI 分析每題分數與評分建議）",
+        qpLabel: "題目卷 (Question Paper)",
+        msLabel: "評分參考 (Marking Scheme)",
+        dropHereShort: "拖放檔案到此處",
+        historyBtn: "批改紀錄 (History)",
+        gradingModeLabel: "批改模式 (Grading mode)",
+        feedbackDetailLabel: "評語詳盡度 (Feedback detail)",
+        feedbackLangLabel: "評語語言 (Feedback language)",
+        gradingSkillLabel: "評分風格與自訂指令 (Grading skill)",
+        customSkillToggle: "⚙ 自訂老師評分要求 (My Grading Skills)",
+        prepareRubricBtn: "準備評分準則 (Prepare rubric) ›",
+        uploadStudentFirstHint: "請先上載學生答卷或參考檔案（亦可直接進入步驟 2 編輯準則）",
+        step2Heading: "審閱 AI 分析的每題評分準則與建議 (Review marking scheme)",
+        step2Sub: "AI 會自動從題目卷／Marking Scheme 拆解每題滿分、M/A/C 給分點與評分建議，你可自由修改後再開始批改。",
+        reanalyzeSchemeBtn: "AI 分析每題分數與評分建議",
+        addQuestionBtn: "+ 新增題目",
+        quizTitleLabel: "小測 / 試卷名稱",
+        totalQuestionsLabel: "題數：",
+        rawSchemeTextTitle: "完整題目與評分參考原文",
+        manageFilesLink: "管理檔案",
+        readyScriptsLabel: "準備批改學生答卷",
+        startMarkingBtn: "開始 AI 批量批改 ›",
+        backToUploadBtn: "← 返回上載檔案",
+        subtabReview: "逐份對照審閱",
+        subtabAnalytics: "全班分析與匯出",
+        saveHistoryBtn: "💾 儲存至紀錄",
+        exportCsvBtn: "匯出全班 CSV",
+        regradePendingBtn: "⚡ 批改未評試卷",
+        aiGradeThisBtn: "AI 批改此份",
+        printReportBtn: "列印評語單",
+        resetBtn: "重設",
+        pendingTitle: "此試卷尚未批改",
+        pendingDesc: "點擊下方按鈕，AI 將根據步驟 2 的評分準則進行步驟分析、分配方法分與答案分，並生成針對性改善建議。",
+        runSingleGradeCta: "立即開始 AI 批改",
+        reviewEditHint: "AI 初評完成 · 老師可自由微調各題分數、給分標籤與評語",
+        perQuestionHeader: "逐題步驟評分（點擊 M/A/C 標籤可微調）",
+        autoSumHint: "修改單題分數將自動重計總分",
+        overallFeedbackHeader: "整體表現與改善建議",
+        refineEncouraging: "語氣更鼓勵",
+        refineConcise: "更精簡",
+        refineSteps: "加練習題",
+        strengthsLabel: "✓ 表現亮點 (Strengths)",
+        weaknessesLabel: "! 需改善之處 (Weaknesses)",
+        suggestionsLabel: "→ 改善建議與跟進方向 (Improvement Plan)",
+        distChartTitle: "分數分佈圖 (Score Distribution)",
+        qAccuracyChartTitle: "各題平均得分率 (Per-Question Mastery)",
+        misconceptionsTitle: "常見概念錯誤與下堂教學建議 (Common Misconceptions)",
+        gradebookTitle: "全班成績總表",
+        thStudent: "學生",
+        thStatus: "狀態",
+        thScore: "總分",
+        thPercent: "百分比",
+        thSummary: "主要改善重點",
+        thAction: "操作",
+        aiSplitTitle: "AI Split — 智能分拆整班掃描答卷",
+        aiSplitSub: "上載整班合併的 PDF 或多張掃描圖片，由 AI 自動辨識每位學生姓名與頁碼範圍（或按固定頁數快速分拆）。",
+        splitUploadHint: "點擊或拖放「整班合併 PDF」或「多張掃描試卷圖片 (JPG/PNG)」",
+        splitTotalPagesLabel: "總頁數",
+        splitFixedPerLabel: "每位學生頁數（固定分拆用）",
+        applyFixedSplitBtn: "按固定頁數分拆",
+        runAiSplitBtn: "AI 自動辨識學生與頁碼",
+        splitDetectedLabel: "分拆預覽（可直接修改學生姓名、班號與起訖頁碼）",
+        addSplitRowBtn: "+ 新增學生分組",
+        splitPreviewHeader: "頁面預覽",
+        confirmSplitBtn: "確認分拆並加入學生答卷",
+        img2pdfTitle: "Image → PDF（多張相片合併為單一 PDF）",
+        img2pdfNameLabel: "輸出檔名 / 學生姓名",
+        img2pdfSelectBtn: "+ 選擇試卷圖片 (JPG/PNG)",
+        img2pdfDownloadBtn: "下載 PDF",
+        img2pdfAddBtn: "合併並加入學生答卷",
+        pdfEditorTitle: "PDF / 學生答卷管理器",
+        pdfEditorSub: "批量修改學生姓名、班號、頁碼範圍，或將多張圖片答卷合併為同一位學生。",
+        mergeSelectedBtn: "合併已勾選的圖片為同一份學生答卷",
+        doneBtn: "完成",
+        historyTitle: "批改紀錄 (History)",
+        saveCurrentNowBtn: "💾 儲存目前工作台",
+        closeBtn: "關閉",
+        settingsTitle: "AI 引擎與 API 設定",
+        engineModeLabel: "運作模式",
+        apiKeyNote: "金鑰只會保存在你的瀏覽器本機，直接傳送至所選 AI 供應商。",
+        modelLabel: "模型選擇",
+        cancelBtn: "取消",
+        saveBtn: "儲存設定",
+        printPreviewTitle: "學生個人評語報告預覽",
+        printNowBtn: "列印 / 另存 PDF",
+        statusPending: "待批改",
+        statusMarked: "AI 已改",
+        statusReviewed: "已覆核",
+        markReviewed: "標記為已覆核",
+        markedReviewed: "已覆核完成",
+        demoLabel: "示範模式",
+        liveLabel: "實時 AI",
+        totalLabel: "總分",
+        viewBtn: "審閱",
+        kpiGraded: "已批改份數",
+        kpiAvg: "全班平均分",
+        kpiRange: "最高 / 最低分",
+        kpiPass: "合格率 (≥50%)"
+      },
+      en: {
+        stepUpload: "Upload",
+        stepScheme: "Review marking scheme",
+        stepResults: "Results",
+        heroTitle: "AI Marker Studio",
+        heroTag: "STEM / ICT Step Marking",
+        heroSub: "Upload student work (with AI Split for combined class scans) & Marking Scheme to auto-extract question marks and grading tips.",
+        studentWorkLabel: "Student work",
+        clearAllBtn: "Clear all",
+        dropHereTitle: "Drop student work here",
+        browseBtn: "Browse",
+        uploadCombinedSplitBtn: "Upload Combined Scan & AI Split",
+        acceptedLabel: "Accepted:",
+        studentWorkLimitHint: "Up to 50 files · Processed independently (for a combined class PDF scan, use AI split below)",
+        directTextToggle: "+ Paste / Type Student Text or Code Directly",
+        addTextPaperBtn: "Add to Student Work",
+        needSplitTitle: "Need to split a scan?",
+        needSplitHint: "Split combined class PDF or stacked scans into individual student scripts",
+        pdfEditorBtn: "PDF / Script editor",
+        refFilesTitle: "Reference files (optional · Auto-analyzed by AI in Step 2)",
+        qpLabel: "Question Paper",
+        msLabel: "Marking Scheme",
+        dropHereShort: "Drop here",
+        historyBtn: "History",
+        gradingModeLabel: "Grading mode",
+        feedbackDetailLabel: "Feedback on script",
+        feedbackLangLabel: "Feedback language",
+        gradingSkillLabel: "Grading skill",
+        customSkillToggle: "⚙ My Grading Skills (Custom instructions)",
+        prepareRubricBtn: "Prepare rubric ›",
+        uploadStudentFirstHint: "Upload student work or reference files first (or jump to Step 2 directly)",
+        step2Heading: "Review AI-Analyzed Marking Scheme & Suggestions",
+        step2Sub: "AI extracts each question's marks, M/A/C mark points, and grading pitfalls from your files. Review and edit before marking.",
+        reanalyzeSchemeBtn: "AI Analyze Questions & Suggestions",
+        addQuestionBtn: "+ Add Question",
+        quizTitleLabel: "Quiz / Exam Title",
+        totalQuestionsLabel: "Questions:",
+        rawSchemeTextTitle: "Extracted Reference Text",
+        manageFilesLink: "Manage files",
+        readyScriptsLabel: "Student scripts ready",
+        startMarkingBtn: "Start AI Batch Marking ›",
+        backToUploadBtn: "← Back to Upload",
+        subtabReview: "Individual Review",
+        subtabAnalytics: "Class Analytics & Export",
+        saveHistoryBtn: "💾 Save to History",
+        exportCsvBtn: "Export Class CSV",
+        regradePendingBtn: "⚡ Mark Pending",
+        aiGradeThisBtn: "AI Mark This Script",
+        printReportBtn: "Print Report",
+        resetBtn: "Reset",
+        pendingTitle: "Script Not Graded Yet",
+        pendingDesc: "Click below to grade this script against Step 2's rubric with step-by-step M/A/C marks and actionable suggestions.",
+        runSingleGradeCta: "Start AI Marking Now",
+        reviewEditHint: "AI initial mark ready · Teacher can edit scores, chips, and comments",
+        perQuestionHeader: "Per-Question Step Marking (Click M/A/C chips to toggle)",
+        autoSumHint: "Editing scores recalculates total automatically",
+        overallFeedbackHeader: "Overall Feedback & Improvement Plan",
+        refineEncouraging: "More Encouraging",
+        refineConcise: "More Concise",
+        refineSteps: "Add Practice Drill",
+        strengthsLabel: "✓ Strengths",
+        weaknessesLabel: "! Areas to Improve",
+        suggestionsLabel: "→ Actionable Next Steps",
+        distChartTitle: "Score Distribution",
+        qAccuracyChartTitle: "Per-Question Mastery Rate",
+        misconceptionsTitle: "Common Misconceptions & Next-Lesson Tips",
+        gradebookTitle: "Class Gradebook",
+        thStudent: "Student",
+        thStatus: "Status",
+        thScore: "Score",
+        thPercent: "Percent",
+        thSummary: "Key Improvement Focus",
+        thAction: "Action",
+        aiSplitTitle: "AI Split — Split Combined Class Scan by Student",
+        aiSplitSub: "Upload a combined class PDF or stacked page images; AI detects student names and page ranges (or split by fixed page count).",
+        splitUploadHint: "Click or drop a Combined Class PDF or multiple scanned page images (JPG/PNG)",
+        splitTotalPagesLabel: "Total Pages",
+        splitFixedPerLabel: "Pages per Student (Fixed split)",
+        applyFixedSplitBtn: "Split Fixed Pages",
+        runAiSplitBtn: "AI Auto-Detect Students",
+        splitDetectedLabel: "Split Preview (Edit student name, ID, and page ranges)",
+        addSplitRowBtn: "+ Add Student Split",
+        splitPreviewHeader: "Page Preview",
+        confirmSplitBtn: "Confirm Split & Add to Student Work",
+        img2pdfTitle: "Image → PDF (Combine Photos into One PDF)",
+        img2pdfNameLabel: "Output Filename / Student Name",
+        img2pdfSelectBtn: "+ Select Images (JPG/PNG)",
+        img2pdfDownloadBtn: "Download PDF",
+        img2pdfAddBtn: "Merge & Add to Student Work",
+        pdfEditorTitle: "PDF / Student Script Manager",
+        pdfEditorSub: "Batch edit student names, IDs, PDF page ranges, or merge multiple images into one student script.",
+        mergeSelectedBtn: "Merge Checked Images into One Student",
+        doneBtn: "Done",
+        historyTitle: "Marking History",
+        saveCurrentNowBtn: "💾 Save Current Session",
+        closeBtn: "Close",
+        settingsTitle: "AI Engine & API Settings",
+        engineModeLabel: "Engine Mode",
+        apiKeyNote: "Keys are stored locally in your browser and sent directly to your chosen provider.",
+        modelLabel: "Model",
+        cancelBtn: "Cancel",
+        saveBtn: "Save Settings",
+        printPreviewTitle: "Student Feedback Report Preview",
+        printNowBtn: "Print / Save PDF",
+        statusPending: "Pending",
+        statusMarked: "AI Marked",
+        statusReviewed: "Reviewed",
+        markReviewed: "Mark as Reviewed",
+        markedReviewed: "Reviewed",
+        demoLabel: "Demo Mode",
+        liveLabel: "Live AI",
+        totalLabel: "Total",
+        viewBtn: "Review",
+        kpiGraded: "Graded Scripts",
+        kpiAvg: "Class Average",
+        kpiRange: "Highest / Lowest",
+        kpiPass: "Pass Rate (≥50%)"
+      }
+    };
+
+    // ==================== APP STATE ====================
+    let state = {
+      lang: "zh",
+      step: 1, // 1: Upload, 2: Review marking scheme, 3: Results
+      resultsSubtab: "review",
+      quizTitle: "",
+      subject: "ICT",
+      markingScheme: "",
+      refFiles: {
+        questionPaper: [], // [{ id, name, type, mimeType, base64, dataUrl, extractedText }]
+        markingScheme: []
+      },
+      schemeDirty: false,
+      rubric: [], // [{ id, title, maxMarks, criteria: [], suggestions: "" }]
+      papers: [], // [{ id, studentName, studentId, fileType, fileName, previewUrl, base64, mimeType, rawText, images: [], pageRange: {start, end}, status, result }]
+      selectedPaperId: null,
+      viewerZoom: 1,
+      viewerRotation: 0,
+      viewerImageIdx: 0,
+      gradingOptions: {
+        mode: "quiz",
+        detail: "fuller",
+        feedbackLang: "zh",
+        strictness: "standard",
+        customSkill: ""
+      },
+      settings: {
+        provider: safeStorageGet("mf_provider", "demo"),
+        apiKey: safeStorageGet("mf_apikey", ""),
+        model: safeStorageGet("mf_model", "gemini-2.5-flash")
+      },
+      history: []
+    };
+
+    // Temporary modal states
+    let splitState = {
+      sourceType: null, // 'pdf' | 'images'
+      fileName: "",
+      pdfDataUrl: null,
+      pdfBase64: null,
+      images: [], // [{ name, dataUrl, base64, mimeType }]
+      totalPages: 0,
+      splits: [] // [{ id, studentName, studentId, startPage, endPage, note }]
+    };
+
+    let img2pdfQueue = []; // [{ id, name, dataUrl }]
+
+    // ==================== INITIALIZATION ====================
+    function init() {
+      try {
+        const savedHist = safeStorageGet("mf_history_v3", "[]");
+        state.history = JSON.parse(savedHist) || [];
+      } catch (_) {
+        state.history = [];
+      }
+      updateEngineBadge();
+      applyI18n();
+      renderAll();
+      goToStep(1);
+    }
+
+    function renderAll() {
+      renderStudentFilesList();
+      renderRefFilesLists();
+      renderRubricList();
+      renderStep2Summary();
+      renderReviewView();
+      renderAnalytics();
+      document.getElementById("nav-results-badge").textContent = state.papers.length;
+      document.getElementById("history-count-badge").textContent = state.history.length;
+    }
+
+    // ==================== NAVIGATION & I18N ====================
+    function goToStep(stepNum) {
+      state.step = stepNum;
+      [1, 2, 3].forEach(n => {
+        document.getElementById("view-step-" + n).classList.toggle("hidden", n !== stepNum);
+        const btn = document.getElementById("step-btn-" + n);
+        if (n === stepNum) {
+          btn.classList.add("bg-[var(--primary)]", "text-[var(--primary-foreground)]");
+          btn.classList.remove("text-[var(--muted-foreground)]", "hover:bg-[var(--content)]");
+        } else {
+          btn.classList.remove("bg-[var(--primary)]", "text-[var(--primary-foreground)]");
+          btn.classList.add("text-[var(--muted-foreground)]", "hover:bg-[var(--content)]");
+        }
+      });
+      if (stepNum === 2) renderStep2Summary();
+      if (stepNum === 3) {
+        switchResultsSubtab(state.resultsSubtab);
+      }
+    }
+
+    function switchResultsSubtab(sub) {
+      state.resultsSubtab = sub;
+      document.getElementById("results-pane-review").classList.toggle("hidden", sub !== "review");
+      document.getElementById("results-pane-analytics").classList.toggle("hidden", sub !== "analytics");
+      ["review", "analytics"].forEach(k => {
+        const btn = document.getElementById("subtab-" + k);
+        if (k === sub) {
+          btn.classList.add("bg-[var(--primary)]", "text-[var(--primary-foreground)]");
+          btn.classList.remove("text-[var(--muted-foreground)]", "hover:bg-[var(--content)]");
+        } else {
+          btn.classList.remove("bg-[var(--primary)]", "text-[var(--primary-foreground)]");
+          btn.classList.add("text-[var(--muted-foreground)]", "hover:bg-[var(--content)]");
+        }
+      });
+      if (sub === "review") renderReviewView();
+      if (sub === "analytics") renderAnalytics();
+    }
+
+    function toggleLanguage() {
+      state.lang = state.lang === "zh" ? "en" : "zh";
+      document.getElementById("btn-lang-toggle").textContent = state.lang === "zh" ? "EN" : "繁中";
+      applyI18n();
+      updateEngineBadge();
+      renderAll();
+    }
+
+    function applyI18n() {
+      const dict = I18N[state.lang];
+      document.querySelectorAll("[data-i18n]").forEach(el => {
+        const key = el.getAttribute("data-i18n");
+        if (dict[key]) el.textContent = dict[key];
+      });
+    }
+
+    function t(key) {
+      return (I18N[state.lang] && I18N[state.lang][key]) || key;
+    }
+
+    function updateQuizMeta() {
+      state.quizTitle = document.getElementById("input-quiz-title").value;
+      state.subject = document.getElementById("input-quiz-subject").value;
+      state.markingScheme = document.getElementById("input-marking-scheme").value;
+    }
+
+    function updateGradingOptions() {
+      state.gradingOptions.mode = document.getElementById("opt-grading-mode").value;
+      state.gradingOptions.detail = document.getElementById("opt-feedback-detail").value;
+      state.gradingOptions.feedbackLang = document.getElementById("opt-feedback-lang").value;
+      state.gradingOptions.strictness = document.getElementById("opt-strictness").value;
+      state.gradingOptions.customSkill = document.getElementById("opt-custom-skill").value;
+    }
+
+    // ==================== NATIVE WORD (.DOCX) PARSER ====================
+    function isWordFile(file) {
+      const name = (file.name || "").toLowerCase();
+      return name.endsWith(".docx") || name.endsWith(".doc") ||
+        file.type === "application/vnd.openxmlformats-officedocument.wordprocessingml.document" ||
+        file.type === "application/msword";
+    }
+
+    async function extractDocxText(arrayBuffer) {
+      const bytes = new Uint8Array(arrayBuffer);
+      if (bytes.length < 22 || bytes[0] !== 0x50 || bytes[1] !== 0x4B) {
+        throw new Error(state.lang === "zh"
+          ? "此檔案為舊版 .doc 二進制格式或非有效 .docx，請在 Word 中「另存新檔」為 .docx 或 PDF 再上載。"
+          : "Legacy binary .doc or invalid archive detected. Please re-save as .docx or PDF in Word and upload again.");
+      }
+
+      const view = new DataView(arrayBuffer);
+      let eocdPos = -1;
+      const minPos = Math.max(0, bytes.length - 65557);
+      for (let i = bytes.length - 22; i >= minPos; i--) {
+        if (view.getUint32(i, true) === 0x06054b50) {
+          eocdPos = i;
+          break;
+        }
+      }
+      if (eocdPos === -1) throw new Error(state.lang === "zh" ? "無法解析 .docx 結構" : "Unable to parse .docx archive");
+
+      const cdEntries = view.getUint16(eocdPos + 10, true);
+      const cdOffset = view.getUint32(eocdPos + 16, true);
+      const decoder = new TextDecoder("utf-8");
+
+      let offset = cdOffset;
+      let docXmlText = null;
+
+      for (let e = 0; e < cdEntries && offset + 46 <= bytes.length; e++) {
+        if (view.getUint32(offset, true) !== 0x02014b50) break;
+        const method = view.getUint16(offset + 10, true);
+        const compSize = view.getUint32(offset + 20, true);
+        const nameLen = view.getUint16(offset + 28, true);
+        const extraLen = view.getUint16(offset + 30, true);
+        const commentLen = view.getUint16(offset + 32, true);
+        const localOffset = view.getUint32(offset + 42, true);
+        const entryName = decoder.decode(bytes.subarray(offset + 46, offset + 46 + nameLen))
+          .replace(/\\/g, "/").replace(/^\/+/, "").toLowerCase();
+
+        if (entryName === "word/document.xml") {
+          if (view.getUint32(localOffset, true) !== 0x04034b50) break;
+          const localNameLen = view.getUint16(localOffset + 26, true);
+          const localExtraLen = view.getUint16(localOffset + 28, true);
+          const dataStart = localOffset + 30 + localNameLen + localExtraLen;
+          const compBytes = bytes.slice(dataStart, dataStart + compSize);
+
+          if (method === 0) {
+            docXmlText = decoder.decode(compBytes);
+          } else if (method === 8) {
+            if (typeof DecompressionStream === "undefined") {
+              throw new Error(state.lang === "zh" ? "瀏覽器不支援原生解壓縮，請更新瀏覽器或改傳 PDF。" : "Browser lacks DecompressionStream support.");
+            }
+            const stream = new Blob([compBytes]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
+            docXmlText = await new Response(stream).text();
+          } else {
+            throw new Error(`Unsupported ZIP method: ${method}`);
+          }
+          break;
+        }
+        offset += 46 + nameLen + extraLen + commentLen;
+      }
+
+      if (!docXmlText) throw new Error(state.lang === "zh" ? "找不到 Word 文件內容 (word/document.xml)" : "word/document.xml not found");
+
+      const xmlDoc = new DOMParser().parseFromString(docXmlText, "application/xml");
+      const body = xmlDoc.getElementsByTagNameNS("*", "body")[0] || xmlDoc.documentElement;
+      const lines = [];
+
+      function extractParagraphText(pNode) {
+        let text = "";
+        const walker = xmlDoc.createTreeWalker(pNode, NodeFilter.SHOW_ELEMENT);
+        let node = walker.nextNode();
+        while (node) {
+          const local = node.localName;
+          if (local === "t") text += node.textContent || "";
+          else if (local === "tab") text += "\t";
+          else if (local === "br" || local === "cr") text += "\n";
+          node = walker.nextNode();
+        }
+        return text;
+      }
+
+      for (const child of Array.from(body.childNodes)) {
+        if (child.nodeType !== 1) continue;
+        if (child.localName === "p") {
+          lines.push(extractParagraphText(child));
+        } else if (child.localName === "tbl") {
+          const rows = Array.from(child.childNodes).filter(n => n.nodeType === 1 && n.localName === "tr");
+          for (const tr of rows) {
+            const cells = Array.from(tr.childNodes).filter(n => n.nodeType === 1 && n.localName === "tc");
+            const rowText = cells.map(tc => {
+              const ps = Array.from(tc.getElementsByTagNameNS("*", "p"));
+              return ps.map(extractParagraphText).join(" ").trim();
+            }).join(" | ");
+            if (rowText.trim()) lines.push(rowText);
+          }
+          lines.push("");
+        }
+      }
+
+      const cleaned = lines.join("\n").replace(/\n{3,}/g, "\n\n").trim();
+      return cleaned || (state.lang === "zh" ? "（此 Word 檔不含純文字，可能只含圖片，建議另存 PDF 上載）" : "(No plain text found in Word file — may contain only images.)");
+    }
+
+    // ==================== NATIVE PDF PAGE COUNTER ====================
+    function estimatePdfPageCount(arrayBuffer) {
+      try {
+        const text = new TextDecoder("latin1").decode(new Uint8Array(arrayBuffer));
+        // Try finding /Type /Pages ... /Count N
+        const countMatches = [...text.matchAll(/\/Type\s*\/Pages\b[\s\S]{0,250}?\/Count\s+(\d+)/g)].map(m => Number(m[1]));
+        if (countMatches.length > 0) return Math.max(...countMatches);
+        // Fallback: count /Type /Page (excluding /Pages)
+        const pageMatches = text.match(/\/Type\s*\/Page\b(?!s)/g);
+        if (pageMatches && pageMatches.length > 0) return pageMatches.length;
+        // Fallback: any /Count N
+        const anyCounts = [...text.matchAll(/\/Count\s+(\d+)/g)].map(m => Number(m[1])).filter(n => n > 0 && n < 500);
+        if (anyCounts.length > 0) return Math.max(...anyCounts);
+      } catch (_) {}
+      return 4;
+    }
+
+    // ==================== STEP 1: STUDENT WORK & REFERENCE FILES ====================
+    function handleZoneDragOver(e, id) {
+      e.preventDefault();
+      document.getElementById(id).classList.add("border-[var(--primary)]");
+    }
+
+    function handleZoneDragLeave(e, id) {
+      e.preventDefault();
+      document.getElementById(id).classList.remove("border-[var(--primary)]");
+    }
+
+    function handleStudentDrop(e) {
+      e.preventDefault();
+      document.getElementById("student-dropzone").classList.remove("border-[var(--primary)]");
+      handleBatchFiles(e.dataTransfer.files);
+    }
+
+    function handleRefDrop(e, role) {
+      e.preventDefault();
+      document.getElementById(role === "questionPaper" ? "qp-dropzone" : "ms-dropzone").classList.remove("border-[var(--primary)]");
+      handleRefFiles(e.dataTransfer.files, role);
+    }
+
+    function readFileAsDataUrl(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = (e) => resolve(e.target.result);
+        reader.onerror = () => reject(new Error("File read failed"));
+        reader.readAsDataURL(file);
+      });
+    }
+
+    async function handleBatchFiles(fileList) {
+      if (!fileList || fileList.length === 0) return;
+      const files = Array.from(fileList);
+      let addedCount = 0;
+      let lastId = null;
+
+      for (let i = 0; i < files.length; i++) {
+        if (state.papers.length >= 50) {
+          showToast(state.lang === "zh" ? "已達 50 份上限" : "Maximum 50 scripts reached");
+          break;
+        }
+        const file = files[i];
+        const baseName = file.name.replace(/\.[^/.]+$/, "").replace(/[_-]+/g, " ");
+        const newId = "st_" + Date.now() + "_" + i;
+
+        try {
+          if (isWordFile(file)) {
+            const buf = await file.arrayBuffer();
+            const extracted = await extractDocxText(buf);
+            state.papers.push({
+              id: newId, studentName: baseName, studentId: `S${String(state.papers.length + 1).padStart(2, "0")}`,
+              fileType: "docx", fileName: file.name, rawText: extracted, status: "pending", result: null
+            });
+          } else if (file.type === "text/plain" || file.name.toLowerCase().endsWith(".txt")) {
+            const txt = await file.text();
+            state.papers.push({
+              id: newId, studentName: baseName, studentId: `S${String(state.papers.length + 1).padStart(2, "0")}`,
+              fileType: "text", fileName: file.name, rawText: txt, status: "pending", result: null
+            });
+          } else {
+            const dataUrl = await readFileAsDataUrl(file);
+            const isPdf = file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf");
+            state.papers.push({
+              id: newId, studentName: baseName, studentId: `S${String(state.papers.length + 1).padStart(2, "0")}`,
+              fileType: isPdf ? "pdf" : "image",
+              mimeType: file.type || (isPdf ? "application/pdf" : "image/png"),
+              fileName: file.name, previewUrl: dataUrl, base64: dataUrl.split(",")[1],
+              status: "pending", result: null
+            });
+          }
+          addedCount++;
+          lastId = newId;
+        } catch (err) {
+          showToast(`${file.name}: ${err.message}`);
+        }
+      }
+
+      if (addedCount > 0) {
+        state.selectedPaperId = lastId;
+        renderAll();
+        showToast(state.lang === "zh" ? `已上載 ${addedCount} 份學生答卷` : `Uploaded ${addedCount} student script(s)`);
+      }
+      document.getElementById("batch-file-input").value = "";
+    }
+
+    function addManualTextSubmission() {
+      const name = document.getElementById("manual-student-name").value.trim() || (state.lang === "zh" ? `學生 ${state.papers.length + 1}` : `Student ${state.papers.length + 1}`);
+      const sid = document.getElementById("manual-student-id").value.trim() || `S${String(state.papers.length + 1).padStart(2, "0")}`;
+      const text = document.getElementById("manual-student-answer").value.trim();
+      if (!text) {
+        showToast(state.lang === "zh" ? "請先輸入學生答卷內容" : "Please enter student answer text");
+        return;
+      }
+      const newId = "txt_" + Date.now();
+      state.papers.push({
+        id: newId, studentName: name, studentId: sid, fileType: "text", fileName: `${sid}_${name}.txt`,
+        rawText: text, status: "pending", result: null
+      });
+      state.selectedPaperId = newId;
+      document.getElementById("manual-student-name").value = "";
+      document.getElementById("manual-student-id").value = "";
+      document.getElementById("manual-student-answer").value = "";
+      renderAll();
+      showToast(state.lang === "zh" ? `已加入 ${name} 的答卷` : `Added ${name}`);
+    }
+
+    function removePaper(id) {
+      state.papers = state.papers.filter(p => p.id !== id);
+      if (state.selectedPaperId === id) state.selectedPaperId = state.papers[0]?.id || null;
+      renderAll();
+    }
+
+    function clearAllStudents() {
+      state.papers = [];
+      state.selectedPaperId = null;
+      renderAll();
+      showToast(state.lang === "zh" ? "已清空學生答卷" : "Cleared all scripts");
+    }
+
+    function renderStudentFilesList() {
+      const list = document.getElementById("student-files-list");
+      document.getElementById("student-work-count-pill").textContent = state.papers.length;
+      document.getElementById("btn-clear-students").classList.toggle("hidden", state.papers.length === 0);
+
+      const hint = document.getElementById("prepare-rubric-hint");
+      if (state.papers.length > 0) {
+        hint.textContent = state.lang === "zh"
+          ? `已就緒：${state.papers.length} 份學生答卷 · 按上方進入步驟 2 自動分析評分準則`
+          : `Ready: ${state.papers.length} student script(s) · Click above to prepare rubric`;
+      } else {
+        hint.textContent = t("uploadStudentFirstHint");
+      }
+
+      if (state.papers.length === 0) {
+        list.classList.add("hidden");
+        list.innerHTML = "";
+        return;
+      }
+      list.classList.remove("hidden");
+      list.innerHTML = state.papers.map(p => {
+        const rangeTag = p.pageRange ? `<span class="px-1.5 py-0.5 rounded bg-[var(--secondary)] text-[var(--secondary-foreground)] font-mono">P.${p.pageRange.start}–${p.pageRange.end}</span>` : "";
+        const multiTag = p.fileType === "images" ? `<span class="px-1.5 py-0.5 rounded bg-[var(--secondary)] text-[var(--secondary-foreground)] font-mono">${p.images.length}p</span>` : "";
+        return `
+          <div class="flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-[var(--content)] border border-[var(--border)] text-xs">
+            <div class="flex items-center gap-2 min-w-0 flex-1">
+              <span class="px-1.5 py-0.5 rounded bg-[var(--card)] border border-[var(--border)] font-mono uppercase text-[var(--primary)] shrink-0">${p.fileType}</span>
+              <input type="text" value="${escapeHtml(p.studentName)}" onchange="updateStudentField('${p.id}', 'studentName', this.value)"
+                class="bg-transparent font-medium text-[var(--foreground)] min-w-0 flex-1 focus:outline-none focus:underline" />
+              <input type="text" value="${escapeHtml(p.studentId)}" onchange="updateStudentField('${p.id}', 'studentId', this.value)"
+                class="w-16 bg-transparent font-mono text-[var(--muted-foreground)] text-right focus:outline-none focus:underline shrink-0" />
+              ${rangeTag}${multiTag}
+            </div>
+            <div class="flex items-center gap-2 shrink-0">
+              ${statusBadgeHtml(p.status)}
+              <button type="button" onclick="removePaper('${p.id}')" class="text-[var(--muted-foreground)] hover:text-[var(--error)] px-1">✕</button>
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    function updateStudentField(id, field, value) {
+      const p = state.papers.find(x => x.id === id);
+      if (p) p[field] = value.trim();
+    }
+
+    async function handleRefFiles(fileList, role) {
+      if (!fileList || fileList.length === 0) return;
+      const files = Array.from(fileList);
+      const errors = [];
+      let added = 0;
+
+      for (let i = 0; i < files.length; i++) {
+        const file = files[i];
+        const id = "ref_" + Date.now() + "_" + i;
+        try {
+          if (isWordFile(file)) {
+            const buf = await file.arrayBuffer();
+            const extracted = await extractDocxText(buf);
+            state.refFiles[role].push({ id, name: file.name, type: "docx", mimeType: file.type, extractedText: extracted });
+          } else if (file.type.startsWith("text/") || file.name.toLowerCase().endsWith(".txt") || file.name.toLowerCase().endsWith(".md")) {
+            const txt = await file.text();
+            state.refFiles[role].push({ id, name: file.name, type: "txt", mimeType: "text/plain", extractedText: txt });
+          } else {
+            const dataUrl = await readFileAsDataUrl(file);
+            const isPdf = file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf");
+            state.refFiles[role].push({
+              id, name: file.name, type: isPdf ? "pdf" : "img",
+              mimeType: file.type || (isPdf ? "application/pdf" : "image/png"),
+              base64: dataUrl.split(",")[1], dataUrl
+            });
+          }
+          added++;
+        } catch (err) {
+          errors.push(`${file.name}：${err.message}`);
+        }
+      }
+
+      syncRefTextsToMarkingScheme();
+      state.schemeDirty = true;
+      renderRefFilesLists();
+
+      const banner = document.getElementById("ref-status-banner");
+      if (errors.length > 0) {
+        banner.textContent = errors.join(" | ");
+        banner.className = "px-3 py-2 rounded-lg border border-[var(--error)] bg-[var(--content)] text-[var(--error)] text-xs leading-relaxed";
+      } else if (added > 0) {
+        const msg = state.lang === "zh"
+          ? `已成功載入 ${added} 個參考檔案！點擊右方「準備評分準則 (Prepare rubric) ›」將自動用 AI 分析每題分數與評分建議。`
+          : `Loaded ${added} reference file(s)! Click 'Prepare rubric ›' to auto-analyze every question with AI.`;
+        banner.textContent = msg;
+        banner.className = "px-3 py-2 rounded-lg border border-[var(--success)] bg-[var(--content)] text-[var(--success)] text-xs leading-relaxed";
+        showToast(msg);
+      }
+
+      document.getElementById(role === "questionPaper" ? "qp-file-input" : "ms-file-input").value = "";
+    }
+
+    function syncRefTextsToMarkingScheme() {
+      const blocks = [];
+      state.refFiles.questionPaper.forEach(f => {
+        if (f.extractedText) blocks.push(`【題目卷 Question Paper: ${f.name}】\n${f.extractedText}`);
+      });
+      state.refFiles.markingScheme.forEach(f => {
+        if (f.extractedText) blocks.push(`【評分參考 Marking Scheme: ${f.name}】\n${f.extractedText}`);
+      });
+      if (blocks.length > 0) {
+        state.markingScheme = blocks.join("\n\n");
+        document.getElementById("input-marking-scheme").value = state.markingScheme;
+      }
+    }
+
+    function removeRefFile(role, id) {
+      state.refFiles[role] = state.refFiles[role].filter(f => f.id !== id);
+      syncRefTextsToMarkingScheme();
+      state.schemeDirty = true;
+      renderRefFilesLists();
+      renderStep2Summary();
+    }
+
+    function renderRefFilesLists() {
+      ["questionPaper", "markingScheme"].forEach(role => {
+        const listEl = document.getElementById(role === "questionPaper" ? "qp-files-list" : "ms-files-list");
+        const countEl = document.getElementById(role === "questionPaper" ? "qp-count" : "ms-count");
+        const items = state.refFiles[role];
+        countEl.textContent = items.length ? `${items.length} file(s)` : "";
+        listEl.innerHTML = items.map(f => `
+          <div class="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-[var(--content)] border border-[var(--border)] text-xs">
+            <div class="flex items-center gap-1.5 min-w-0">
+              <span class="px-1.5 py-0.2 rounded bg-[var(--card)] border border-[var(--border)] font-mono uppercase text-[var(--primary)] shrink-0">${f.type}</span>
+              <span class="truncate">${escapeHtml(f.name)}</span>
+            </div>
+            <button type="button" onclick="removeRefFile('${role}', '${f.id}')" class="text-[var(--muted-foreground)] hover:text-[var(--error)] px-1 shrink-0">✕</button>
+          </div>
+        `).join("");
+      });
+    }
+
+    function getAllBinaryRefFiles() {
+      return [...state.refFiles.questionPaper, ...state.refFiles.markingScheme].filter(f => f.base64);
+    }
+
+    async function prepareRubricAndProceed() {
+      goToStep(2);
+      const hasRef = (state.markingScheme && state.markingScheme.trim().length > 0) || getAllBinaryRefFiles().length > 0;
+      if (hasRef && (state.schemeDirty || state.rubric.length === 0)) {
+        await analyzeMarkingScheme(true);
+      }
+    }
+
+    // ==================== AI SPLIT MODAL LOGIC ====================
+    function openAiSplitModal() {
+      document.getElementById("ai-split-modal").classList.remove("hidden");
+    }
+
+    function closeAiSplitModal() {
+      document.getElementById("ai-split-modal").classList.add("hidden");
+    }
+
+    function handleSplitSourceDrop(e) {
+      e.preventDefault();
+      document.getElementById("split-dropzone").classList.remove("border-[var(--primary)]");
+      handleSplitSourceFiles(e.dataTransfer.files);
+    }
+
+    async function handleSplitSourceFiles(fileList) {
+      if (!fileList || fileList.length === 0) return;
+      const files = Array.from(fileList);
+      const pdfFile = files.find(f => f.type === "application/pdf" || f.name.toLowerCase().endsWith(".pdf"));
+
+      if (pdfFile) {
+        const buf = await pdfFile.arrayBuffer();
+        const dataUrl = await readFileAsDataUrl(pdfFile);
+        const estimated = estimatePdfPageCount(buf);
+        splitState = {
+          sourceType: "pdf",
+          fileName: pdfFile.name,
+          pdfDataUrl: dataUrl,
+          pdfBase64: dataUrl.split(",")[1],
+          images: [],
+          totalPages: estimated,
+          splits: []
+        };
+        document.getElementById("split-source-summary").textContent = state.lang === "zh"
+          ? `已載入合併 PDF：${pdfFile.name}（偵測約 ${estimated} 頁）`
+          : `Loaded Combined PDF: ${pdfFile.name} (est. ${estimated} pages)`;
+        document.getElementById("split-total-pages").value = estimated;
+      } else {
+        const imgFiles = files.filter(f => f.type.startsWith("image/"));
+        if (!imgFiles.length) {
+          showToast(state.lang === "zh" ? "請選擇 PDF 或圖片檔 (JPG/PNG)" : "Please select a PDF or image files");
+          return;
+        }
+        const imgs = [];
+        for (const f of imgFiles) {
+          const dataUrl = await readFileAsDataUrl(f);
+          imgs.push({ name: f.name, dataUrl, base64: dataUrl.split(",")[1], mimeType: f.type || "image/jpeg" });
+        }
+        splitState = {
+          sourceType: "images",
+          fileName: `${imgs.length} scanned pages`,
+          pdfDataUrl: null,
+          pdfBase64: null,
+          images: imgs,
+          totalPages: imgs.length,
+          splits: []
+        };
+        document.getElementById("split-source-summary").textContent = state.lang === "zh"
+          ? `已載入 ${imgs.length} 張掃描試卷頁面`
+          : `Loaded ${imgs.length} scanned page image(s)`;
+        document.getElementById("split-total-pages").value = imgs.length;
+      }
+
+      document.getElementById("split-controls-bar").classList.remove("hidden");
+      document.getElementById("split-editor-area").classList.remove("hidden");
+      applyFixedPageSplit();
+      previewSplitPage(1);
+      document.getElementById("split-file-input").value = "";
+    }
+
+    function onSplitTotalPagesChange() {
+      splitState.totalPages = Math.max(1, Number(document.getElementById("split-total-pages").value) || 1);
+    }
+
+    function applyFixedPageSplit() {
+      const total = Math.max(1, Number(document.getElementById("split-total-pages").value) || splitState.totalPages || 1);
+      const per = Math.max(1, Number(document.getElementById("split-pages-per-student").value) || 1);
+      splitState.totalPages = total;
+      const splits = [];
+      let idx = 1;
+      for (let start = 1; start <= total; start += per) {
+        const end = Math.min(total, start + per - 1);
+        const guessName = splitState.sourceType === "images" && splitState.images[start - 1]
+          ? splitState.images[start - 1].name.replace(/\.[^/.]+$/, "").replace(/[_-]+/g, " ")
+          : (state.lang === "zh" ? `學生 ${idx}` : `Student ${idx}`);
+        splits.push({
+          id: "sp_" + idx + "_" + Date.now(),
+          studentName: guessName,
+          studentId: `S${String(idx).padStart(2, "0")}`,
+          startPage: start,
+          endPage: end,
+          note: state.lang === "zh" ? `固定每 ${per} 頁分拆` : `Fixed ${per}p split`
+        });
+        idx++;
+      }
+      splitState.splits = splits;
+      renderSplitRows();
+    }
+
+    async function runAiAutoSplit() {
+      if (!splitState.sourceType) return;
+      const btn = document.getElementById("btn-run-ai-split");
+      const btnTxt = document.getElementById("btn-run-ai-split-text");
+      const statusEl = document.getElementById("split-status-banner");
+      const prev = btnTxt.textContent;
+      btn.disabled = true;
+      btn.classList.add("opacity-60");
+      btnTxt.textContent = state.lang === "zh" ? "AI 正在辨識頁面..." : "AI Detecting...";
+
+      try {
+        if (state.settings.provider === "gemini" && state.settings.apiKey) {
+          const prompt = `You are an AI PDF/Scan Splitter for Hong Kong teachers.
+Inspect all pages of this combined class scan. Identify EVERY student's script boundary by looking for student names, class numbers, or the start of Question 1 / cover headers.
+Return ONLY valid JSON (no markdown fences):
+{
+  "totalPages": 6,
+  "students": [
+    { "studentName": "Chan Tai Man", "studentId": "5A-01", "startPage": 1, "endPage": 2, "note": "Detected name header on page 1" }
+  ]
+}`;
+          const parts = [{ text: prompt }];
+          if (splitState.sourceType === "pdf") {
+            parts.push({ inlineData: { mimeType: "application/pdf", data: splitState.pdfBase64 } });
+          } else {
+            splitState.images.forEach((img, idx) => {
+              parts.push({ text: `--- Page ${idx + 1} (${img.name}) ---` });
+              parts.push({ inlineData: { mimeType: img.mimeType, data: img.base64 } });
+            });
+          }
+          const model = state.settings.model || "gemini-2.5-flash";
+          const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(state.settings.apiKey)}`;
+          const res = await fetch(url, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ contents: [{ parts }], generationConfig: { responseMimeType: "application/json", temperature: 0.1 } })
+          });
+          if (!res.ok) {
+            const err = await res.json().catch(() => ({}));
+            throw new Error(err.error?.message || `Gemini HTTP ${res.status}`);
+          }
+          const data = await res.json();
+          const parsed = JSON.parse((data.candidates?.[0]?.content?.parts?.[0]?.text || "{}").replace(/```json|```/g, "").trim());
+          if (parsed.totalPages) {
+            splitState.totalPages = Number(parsed.totalPages);
+            document.getElementById("split-total-pages").value = splitState.totalPages;
+          }
+          splitState.splits = (parsed.students || []).map((s, i) => ({
+            id: "sp_ai_" + i + "_" + Date.now(),
+            studentName: s.studentName || `Student ${i + 1}`,
+            studentId: s.studentId || `S${String(i + 1).padStart(2, "0")}`,
+            startPage: Math.max(1, Number(s.startPage) || 1),
+            endPage: Math.max(1, Number(s.endPage) || Number(s.startPage) || 1),
+            note: s.note || "AI detected"
+          }));
+          renderSplitRows();
+          statusEl.textContent = state.lang === "zh"
+            ? `✨ Gemini AI 已自動辨識出 ${splitState.splits.length} 位學生！請核對起訖頁碼後按「確認分拆」。`
+            : `✨ Gemini AI detected ${splitState.splits.length} student(s)! Verify page ranges and click Confirm Split.`;
+          statusEl.className = "px-3 py-2 rounded-lg border border-[var(--success)] bg-[var(--card)] text-[var(--success)] text-xs";
+        } else if (state.settings.provider === "openai" && state.settings.apiKey) {
+          if (splitState.sourceType === "pdf") {
+            throw new Error(state.lang === "zh" ? "OpenAI Vision 不直接讀取多頁 PDF，請改用 Gemini API 進行 PDF AI Split，或改用「按固定頁數分拆」。" : "OpenAI Vision cannot read PDFs directly. Use Gemini API for PDF AI Split or use Fixed Pages Split.");
+          }
+          const content = [{ type: "text", text: `Inspect these ${splitState.images.length} scanned pages in order and group them by student (look for student name/class number headers). Return ONLY JSON: {"students":[{"studentName":"...","studentId":"...","startPage":1,"endPage":2,"note":"..."}]}` }];
+          splitState.images.forEach((img, i) => {
+            content.push({ type: "text", text: `Page ${i + 1}:` });
+            content.push({ type: "image_url", image_url: { url: img.dataUrl } });
+          });
+          const res = await fetch("https://api.openai.com/v1/chat/completions", {
+            method: "POST",
+            headers: { "Content-Type": "application/json", "Authorization": `Bearer ${state.settings.apiKey}` },
+            body: JSON.stringify({ model: state.settings.model || "gpt-4o-mini", response_format: { type: "json_object" }, temperature: 0.1, messages: [{ role: "user", content }] })
+          });
+          if (!res.ok) {
+            const err = await res.json().catch(() => ({}));
+            throw new Error(err.error?.message || `OpenAI HTTP ${res.status}`);
+          }
+          const data = await res.json();
+          const parsed = JSON.parse(data.choices?.[0]?.message?.content || "{}");
+          splitState.splits = (parsed.students || []).map((s, i) => ({
+            id: "sp_ai_" + i + "_" + Date.now(),
+            studentName: s.studentName || `Student ${i + 1}`,
+            studentId: s.studentId || `S${String(i + 1).padStart(2, "0")}`,
+            startPage: Math.max(1, Number(s.startPage) || 1),
+            endPage: Math.max(1, Number(s.endPage) || Number(s.startPage) || 1),
+            note: s.note || "AI detected"
+          }));
+          renderSplitRows();
+          statusEl.textContent = state.lang === "zh"
+            ? `✨ OpenAI 已自動辨識出 ${splitState.splits.length} 位學生！`
+            : `✨ OpenAI detected ${splitState.splits.length} student(s)!`;
+          statusEl.className = "px-3 py-2 rounded-lg border border-[var(--success)] bg-[var(--card)] text-[var(--success)] text-xs";
+        } else {
+          // Demo Mode smart grouping
+          await new Promise(r => setTimeout(r, 650));
+          applyFixedPageSplit();
+          statusEl.textContent = state.lang === "zh"
+            ? "【示範模式】已按固定頁數預先分組，你可自由修改學生姓名與頁碼；如需 AI 直接讀取手寫姓名自動分拆，請按右上角「示範模式 ⚙」輸入 Gemini API Key。"
+            : "[Demo Mode] Pre-split by page count. Edit names/ranges below, or add a Gemini API key in Settings for real handwriting OCR auto-split.";
+          statusEl.className = "px-3 py-2 rounded-lg border border-[var(--warning)] bg-[var(--card)] text-[var(--warning)] text-xs";
+        }
+      } catch (err) {
+        statusEl.textContent = err.message;
+        statusEl.className = "px-3 py-2 rounded-lg border border-[var(--error)] bg-[var(--card)] text-[var(--error)] text-xs";
+      } finally {
+        btn.disabled = false;
+        btn.classList.remove("opacity-60");
+        btnTxt.textContent = prev;
+      }
+    }
+
+    function renderSplitRows() {
+      const list = document.getElementById("split-rows-list");
+      const btnConfirm = document.getElementById("btn-confirm-split");
+      btnConfirm.disabled = splitState.splits.length === 0;
+      document.getElementById("split-footer-count").textContent = state.lang === "zh"
+        ? `將分拆為 ${splitState.splits.length} 份獨立學生答卷`
+        : `Will create ${splitState.splits.length} individual student script(s)`;
+
+      list.innerHTML = splitState.splits.map((row, idx) => `
+        <div class="p-2.5 rounded-lg border border-[var(--border)] bg-[var(--content)] space-y-1.5 text-xs">
+          <div class="flex flex-wrap items-center gap-1.5">
+            <input type="text" value="${escapeHtml(row.studentName)}" onchange="updateSplitRow(${idx}, 'studentName', this.value)"
+              placeholder="學生姓名" class="flex-1 min-w-[110px] px-2 py-1 rounded border border-[var(--border)] bg-[var(--card)] text-xs font-medium" />
+            <input type="text" value="${escapeHtml(row.studentId)}" onchange="updateSplitRow(${idx}, 'studentId', this.value)"
+              placeholder="班號" class="w-16 px-2 py-1 rounded border border-[var(--border)] bg-[var(--card)] text-xs font-mono" />
+            <div class="flex items-center gap-1">
+              <span class="text-[var(--muted-foreground)]">P.</span>
+              <input type="number" min="1" max="${splitState.totalPages}" value="${row.startPage}" onchange="updateSplitRow(${idx}, 'startPage', Number(this.value))"
+                class="w-12 px-1.5 py-1 rounded border border-[var(--border)] bg-[var(--card)] text-xs font-mono text-center" />
+              <span>–</span>
+              <input type="number" min="1" max="${splitState.totalPages}" value="${row.endPage}" onchange="updateSplitRow(${idx}, 'endPage', Number(this.value))"
+                class="w-12 px-1.5 py-1 rounded border border-[var(--border)] bg-[var(--card)] text-xs font-mono text-center" />
+            </div>
+            <button type="button" onclick="previewSplitPage(${row.startPage})" class="px-2 py-1 rounded border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)] text-xs" title="Preview">👁</button>
+            <button type="button" onclick="removeSplitRow(${idx})" class="text-[var(--muted-foreground)] hover:text-[var(--error)] px-1">✕</button>
+          </div>
+          ${row.note ? `<div class="text-xs text-[var(--muted-foreground)] pl-0.5">${escapeHtml(row.note)}</div>` : ""}
+        </div>
+      `).join("");
+    }
+
+    function updateSplitRow(idx, field, val) {
+      if (!splitState.splits[idx]) return;
+      splitState.splits[idx][field] = val;
+    }
+
+    function addSplitRow() {
+      const lastEnd = splitState.splits.length ? splitState.splits[splitState.splits.length - 1].endPage : 0;
+      const nextStart = Math.min(splitState.totalPages || 1, lastEnd + 1);
+      const num = splitState.splits.length + 1;
+      splitState.splits.push({
+        id: "sp_new_" + Date.now(),
+        studentName: state.lang === "zh" ? `學生 ${num}` : `Student ${num}`,
+        studentId: `S${String(num).padStart(2, "0")}`,
+        startPage: nextStart,
+        endPage: nextStart,
+        note: ""
+      });
+      renderSplitRows();
+    }
+
+    function removeSplitRow(idx) {
+      splitState.splits.splice(idx, 1);
+      renderSplitRows();
+    }
+
+    function previewSplitPage(pageNum) {
+      const box = document.getElementById("split-preview-box");
+      document.getElementById("split-preview-page-info").textContent = `Page ${pageNum} / ${splitState.totalPages}`;
+      if (splitState.sourceType === "pdf" && splitState.pdfDataUrl) {
+        box.innerHTML = `<iframe src="${splitState.pdfDataUrl}#page=${pageNum}" class="w-full h-full rounded border border-[var(--border)] bg-white"></iframe>`;
+      } else if (splitState.sourceType === "images" && splitState.images[pageNum - 1]) {
+        box.innerHTML = `<img src="${splitState.images[pageNum - 1].dataUrl}" class="max-h-full max-w-full rounded border border-[var(--border)] bg-white" />`;
+      }
+    }
+
+    function confirmAiSplit() {
+      if (!splitState.splits.length) return;
+      let added = 0;
+      splitState.splits.forEach((row, idx) => {
+        const s = Math.max(1, Math.min(splitState.totalPages, Number(row.startPage) || 1));
+        const e = Math.max(s, Math.min(splitState.totalPages, Number(row.endPage) || s));
+        const newId = "split_" + Date.now() + "_" + idx;
+
+        if (splitState.sourceType === "pdf") {
+          state.papers.push({
+            id: newId,
+            studentName: row.studentName || `Student ${idx + 1}`,
+            studentId: row.studentId || `S${String(idx + 1).padStart(2, "0")}`,
+            fileType: "pdf",
+            mimeType: "application/pdf",
+            fileName: `${row.studentName}_P${s}-${e}.pdf`,
+            previewUrl: splitState.pdfDataUrl,
+            base64: splitState.pdfBase64,
+            pageRange: { start: s, end: e },
+            isSplitFrom: splitState.fileName,
+            status: "pending",
+            result: null
+          });
+        } else {
+          const sliceImgs = splitState.images.slice(s - 1, e);
+          if (sliceImgs.length === 1) {
+            state.papers.push({
+              id: newId,
+              studentName: row.studentName || `Student ${idx + 1}`,
+              studentId: row.studentId || `S${String(idx + 1).padStart(2, "0")}`,
+              fileType: "image",
+              mimeType: sliceImgs[0].mimeType,
+              fileName: sliceImgs[0].name,
+              previewUrl: sliceImgs[0].dataUrl,
+              base64: sliceImgs[0].base64,
+              status: "pending",
+              result: null
+            });
+          } else if (sliceImgs.length > 1) {
+            state.papers.push({
+              id: newId,
+              studentName: row.studentName || `Student ${idx + 1}`,
+              studentId: row.studentId || `S${String(idx + 1).padStart(2, "0")}`,
+              fileType: "images",
+              fileName: `${row.studentName} (${sliceImgs.length} pages)`,
+              images: sliceImgs,
+              status: "pending",
+              result: null
+            });
+          }
+        }
+        added++;
+      });
+
+      if (added > 0) {
+        state.selectedPaperId = state.papers[state.papers.length - added]?.id || state.papers[0]?.id;
+        renderAll();
+        closeAiSplitModal();
+        showToast(state.lang === "zh" ? `✂ 已成功分拆並加入 ${added} 份獨立學生答卷！` : `✂ Split into ${added} individual student script(s)!`);
+      }
+    }
+
+    // ==================== IMAGE -> PDF PURE JS GENERATOR ====================
+    function openImgToPdfModal() {
+      renderImg2PdfList();
+      document.getElementById("img2pdf-modal").classList.remove("hidden");
+    }
+
+    function closeImgToPdfModal() {
+      document.getElementById("img2pdf-modal").classList.add("hidden");
+    }
+
+    async function handleImg2PdfFiles(fileList) {
+      if (!fileList || !fileList.length) return;
+      for (const f of Array.from(fileList)) {
+        const dataUrl = await readFileAsDataUrl(f);
+        img2pdfQueue.push({ id: "ip_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6), name: f.name, dataUrl });
+      }
+      renderImg2PdfList();
+      document.getElementById("img2pdf-input").value = "";
+    }
+
+    function renderImg2PdfList() {
+      const el = document.getElementById("img2pdf-list");
+      if (!img2pdfQueue.length) {
+        el.innerHTML = `<div class="p-4 text-center text-xs text-[var(--muted-foreground)] border border-dashed border-[var(--border)] rounded-lg">${state.lang === "zh" ? "尚未選擇圖片" : "No images selected"}</div>`;
+        return;
+      }
+      el.innerHTML = img2pdfQueue.map((item, i) => `
+        <div class="flex items-center justify-between gap-2 px-3 py-1.5 rounded-lg bg-[var(--content)] border border-[var(--border)] text-xs">
+          <div class="flex items-center gap-2 min-w-0">
+            <img src="${item.dataUrl}" class="w-8 h-8 object-cover rounded border border-[var(--border)] shrink-0 bg-white" />
+            <span class="font-mono text-[var(--muted-foreground)]">#${i + 1}</span>
+            <span class="truncate">${escapeHtml(item.name)}</span>
+          </div>
+          <div class="flex items-center gap-1 shrink-0">
+            <button type="button" onclick="moveImg2Pdf(${i}, -1)" class="px-1.5 py-0.5 rounded hover:bg-[var(--card)]">↑</button>
+            <button type="button" onclick="moveImg2Pdf(${i}, 1)" class="px-1.5 py-0.5 rounded hover:bg-[var(--card)]">↓</button>
+            <button type="button" onclick="removeImg2Pdf(${i})" class="px-1.5 py-0.5 rounded text-[var(--muted-foreground)] hover:text-[var(--error)]">✕</button>
+          </div>
+        </div>
+      `).join("");
+    }
+
+    function moveImg2Pdf(idx, dir) {
+      const target = idx + dir;
+      if (target < 0 || target >= img2pdfQueue.length) return;
+      [img2pdfQueue[idx], img2pdfQueue[target]] = [img2pdfQueue[target], img2pdfQueue[idx]];
+      renderImg2PdfList();
+    }
+
+    function removeImg2Pdf(idx) {
+      img2pdfQueue.splice(idx, 1);
+      renderImg2PdfList();
+    }
+
+    async function imageToJpegBytes(dataUrl) {
+      const img = await new Promise((resolve, reject) => {
+        const im = new Image();
+        im.onload = () => resolve(im);
+        im.onerror = reject;
+        im.src = dataUrl;
+      });
+      const maxDim = 1600;
+      const scale = Math.min(1, maxDim / Math.max(img.naturalWidth || 1, img.naturalHeight || 1));
+      const w = Math.max(1, Math.round(img.naturalWidth * scale));
+      const h = Math.max(1, Math.round(img.naturalHeight * scale));
+      const canvas = document.createElement("canvas");
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext("2d");
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, w, h);
+      ctx.drawImage(img, 0, 0, w, h);
+      const jpegDataUrl = canvas.toDataURL("image/jpeg", 0.9);
+      const bin = atob(jpegDataUrl.split(",")[1]);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      return { bytes, width: w, height: h };
+    }
+
+    async function buildPdfFromImages(downloadOnly) {
+      if (!img2pdfQueue.length) {
+        showToast(state.lang === "zh" ? "請先選擇至少一張圖片" : "Select at least one image first");
+        return;
+      }
+      const baseName = document.getElementById("img2pdf-filename").value.trim() || `Student_Script_${state.papers.length + 1}`;
+      try {
+        const pages = [];
+        for (const item of img2pdfQueue) {
+          pages.push(await imageToJpegBytes(item.dataUrl));
+        }
+
+        const enc = new TextEncoder();
+        const chunks = [];
+        let cursor = 0;
+        const offsets = [0];
+
+        function pushBytes(u8) { chunks.push(u8); cursor += u8.length; }
+        function pushStr(s) { pushBytes(enc.encode(s)); }
+
+        pushStr("%PDF-1.4\n%\xFF\xFF\xFF\xFF\n");
+        const n = pages.length;
+        // Objects: 1=Catalog, 2=Pages, then per page i (0..n-1): imgObj=3+3i, contentObj=4+3i, pageObj=5+3i
+        const pageObjIds = pages.map((_, i) => 5 + i * 3);
+
+        offsets[1] = cursor;
+        pushStr("1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n");
+
+        offsets[2] = cursor;
+        pushStr(`2 0 obj\n<< /Type /Pages /Kids [${pageObjIds.map(id => id + " 0 R").join(" ")}] /Count ${n} >>\nendobj\n`);
+
+        pages.forEach((pg, i) => {
+          const imgId = 3 + i * 3;
+          const cntId = 4 + i * 3;
+          const pagId = 5 + i * 3;
+          const pageW = 595.28;
+          const pageH = 841.89;
+          const margin = 20;
+          const scale = Math.min((pageW - margin * 2) / pg.width, (pageH - margin * 2) / pg.height);
+          const drawW = (pg.width * scale).toFixed(2);
+          const drawH = (pg.height * scale).toFixed(2);
+          const drawX = ((pageW - drawW) / 2).toFixed(2);
+          const drawY = ((pageH - drawH) / 2).toFixed(2);
+
+          offsets[imgId] = cursor;
+          pushStr(`${imgId} 0 obj\n<< /Type /XObject /Subtype /Image /Width ${pg.width} /Height ${pg.height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${pg.bytes.length} >>\nstream\n`);
+          pushBytes(pg.bytes);
+          pushStr("\nendstream\nendobj\n");
+
+          const cmd = `q\n${drawW} 0 0 ${drawH} ${drawX} ${drawY} cm\n/Im0 Do\nQ\n`;
+          offsets[cntId] = cursor;
+          pushStr(`${cntId} 0 obj\n<< /Length ${cmd.length} >>\nstream\n${cmd}endstream\nendobj\n`);
+
+          offsets[pagId] = cursor;
+          pushStr(`${pagId} 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pageW} ${pageH}] /Resources << /XObject << /Im0 ${imgId} 0 R >> >> /Contents ${cntId} 0 R >>\nendobj\n`);
+        });
+
+        const xrefStart = cursor;
+        const totalObjs = 2 + n * 3 + 1;
+        pushStr(`xref\n0 ${totalObjs}\n0000000000 65535 f \n`);
+        for (let id = 1; id < totalObjs; id++) {
+          pushStr(String(offsets[id]).padStart(10, "0") + " 00000 n \n");
+        }
+        pushStr(`trailer\n<< /Size ${totalObjs} /Root 1 0 R >>\nstartxref\n${xrefStart}\n%%EOF`);
+
+        const blob = new Blob(chunks, { type: "application/pdf" });
+        if (downloadOnly) {
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement("a");
+          a.href = url;
+          a.download = `${baseName}.pdf`;
+          a.click();
+          URL.revokeObjectURL(url);
+          showToast(state.lang === "zh" ? `已下載 ${baseName}.pdf` : `Downloaded ${baseName}.pdf`);
+        } else {
+          const dataUrl = await readFileAsDataUrl(blob);
+          const newId = "pdf_" + Date.now();
+          state.papers.push({
+            id: newId,
+            studentName: baseName,
+            studentId: `S${String(state.papers.length + 1).padStart(2, "0")}`,
+            fileType: "pdf",
+            mimeType: "application/pdf",
+            fileName: `${baseName}.pdf`,
+            previewUrl: dataUrl,
+            base64: dataUrl.split(",")[1],
+            status: "pending",
+            result: null
+          });
+          state.selectedPaperId = newId;
+          img2pdfQueue = [];
+          document.getElementById("img2pdf-filename").value = "";
+          renderAll();
+          closeImgToPdfModal();
+          showToast(state.lang === "zh" ? `已合併 ${n} 張圖片為 PDF 並加入學生答卷！` : `Merged ${n} image(s) into PDF and added to Student Work!`);
+        }
+      } catch (err) {
+        showToast("PDF Error: " + err.message);
+      }
+    }
+
+    // ==================== PDF / SCRIPT EDITOR MODAL ====================
+    function openPdfEditorModal() {
+      renderPdfEditorList();
+      document.getElementById("pdf-editor-modal").classList.remove("hidden");
+    }
+
+    function closePdfEditorModal() {
+      renderAll();
+      document.getElementById("pdf-editor-modal").classList.add("hidden");
+    }
+
+    function renderPdfEditorList() {
+      const list = document.getElementById("pdf-editor-list");
+      document.getElementById("pdf-editor-count").textContent = `${state.papers.length} script(s)`;
+      if (!state.papers.length) {
+        list.innerHTML = `<div class="p-6 text-center text-xs text-[var(--muted-foreground)] border border-dashed border-[var(--border)] rounded-lg">${state.lang === "zh" ? "目前沒有已上載的學生答卷。" : "No student scripts loaded yet."}</div>`;
+        return;
+      }
+      list.innerHTML = state.papers.map((p, idx) => `
+        <div class="flex flex-wrap items-center gap-2 p-2.5 rounded-lg bg-[var(--content)] border border-[var(--border)] text-xs">
+          ${p.fileType === "image" ? `<input type="checkbox" class="editor-merge-cb accent-[var(--primary)]" value="${p.id}" />` : `<span class="w-3.5"></span>`}
+          <span class="px-1.5 py-0.5 rounded bg-[var(--card)] border border-[var(--border)] font-mono uppercase text-[var(--primary)]">${p.fileType}</span>
+          <input type="text" value="${escapeHtml(p.studentName)}" onchange="state.papers[${idx}].studentName=this.value" class="flex-1 min-w-[120px] px-2 py-1 rounded border border-[var(--border)] bg-[var(--card)] text-xs" />
+          <input type="text" value="${escapeHtml(p.studentId)}" onchange="state.papers[${idx}].studentId=this.value" class="w-16 px-2 py-1 rounded border border-[var(--border)] bg-[var(--card)] text-xs font-mono" />
+          ${p.pageRange ? `
+            <div class="flex items-center gap-1">
+              <span>P.</span>
+              <input type="number" min="1" value="${p.pageRange.start}" onchange="state.papers[${idx}].pageRange.start=Number(this.value)" class="w-12 px-1 py-1 rounded border border-[var(--border)] bg-[var(--card)] font-mono text-center" />
+              <span>–</span>
+              <input type="number" min="1" value="${p.pageRange.end}" onchange="state.papers[${idx}].pageRange.end=Number(this.value)" class="w-12 px-1 py-1 rounded border border-[var(--border)] bg-[var(--card)] font-mono text-center" />
+            </div>
+          ` : ""}
+          <button type="button" onclick="removePaper('${p.id}'); renderPdfEditorList();" class="text-[var(--muted-foreground)] hover:text-[var(--error)] px-1">✕</button>
+        </div>
+      `).join("");
+    }
+
+    function mergeSelectedImagesInEditor() {
+      const checked = Array.from(document.querySelectorAll(".editor-merge-cb:checked")).map(el => el.value);
+      if (checked.length < 2) {
+        showToast(state.lang === "zh" ? "請勾選至少 2 張圖片答卷再合併" : "Check at least 2 image scripts to merge");
+        return;
+      }
+      const chosen = state.papers.filter(p => checked.includes(p.id) && p.fileType === "image");
+      if (chosen.length < 2) return;
+      const merged = {
+        id: "mimg_" + Date.now(),
+        studentName: chosen[0].studentName,
+        studentId: chosen[0].studentId,
+        fileType: "images",
+        fileName: `${chosen[0].studentName} (${chosen.length} pages)`,
+        images: chosen.map(c => ({ name: c.fileName, dataUrl: c.previewUrl, base64: c.base64, mimeType: c.mimeType })),
+        status: "pending",
+        result: null
+      };
+      const firstIdx = state.papers.findIndex(p => p.id === chosen[0].id);
+      state.papers = state.papers.filter(p => !checked.includes(p.id));
+      state.papers.splice(Math.max(0, firstIdx), 0, merged);
+      state.selectedPaperId = merged.id;
+      renderPdfEditorList();
+      renderAll();
+      showToast(state.lang === "zh" ? `已合併 ${chosen.length} 張圖片為同一份學生答卷` : `Merged ${chosen.length} images into one script`);
+    }
+
+    // ==================== STEP 2: RUBRIC & AUTO AI MARKING SCHEME ANALYSIS ====================
+    function getTotalMaxMarks() {
+      return state.rubric.reduce((acc, q) => acc + (Number(q.maxMarks) || 0), 0);
+    }
+
+    function renderStep2Summary() {
+      document.getElementById("input-quiz-title").value = state.quizTitle;
+      document.getElementById("input-marking-scheme").value = state.markingScheme;
+      document.getElementById("step2-q-count").textContent = state.rubric.length;
+      document.getElementById("total-max-marks-badge").textContent = `${t("totalLabel")}: ${getTotalMaxMarks()}`;
+      document.getElementById("step2-student-count").textContent = state.lang === "zh" ? `${state.papers.length} 份` : `${state.papers.length} script(s)`;
+
+      const allRefs = [
+        ...state.refFiles.questionPaper.map(f => ({ ...f, tag: "QP" })),
+        ...state.refFiles.markingScheme.map(f => ({ ...f, tag: "MS" }))
+      ];
+      const pillsEl = document.getElementById("step2-ref-pills");
+      pillsEl.innerHTML = allRefs.length
+        ? allRefs.map(f => `<span class="px-2 py-0.5 rounded-md bg-[var(--content)] border border-[var(--border)] text-xs font-mono truncate max-w-full">${f.tag}: ${escapeHtml(f.name)}</span>`).join("")
+        : `<span class="text-xs text-[var(--muted-foreground)]">${state.lang === "zh" ? "未附加參考檔案，可直接貼上文字" : "No reference files attached"}</span>`;
+    }
+
+    function renderRubricList() {
+      const container = document.getElementById("rubric-questions-list");
+      document.getElementById("step2-q-count").textContent = state.rubric.length;
+      document.getElementById("total-max-marks-badge").textContent = `${t("totalLabel")}: ${getTotalMaxMarks()}`;
+
+      if (!state.rubric.length) {
+        container.innerHTML = `
+          <div class="bg-[var(--card)] border border-dashed border-[var(--border)] rounded-xl p-8 text-center space-y-2.5">
+            <p class="text-sm font-medium text-[var(--foreground)]">${state.lang === "zh" ? "尚未建立每題評分準則" : "No question rubric yet"}</p>
+            <p class="text-xs text-[var(--muted-foreground)] max-w-md mx-auto">${state.lang === "zh" ? "在右側貼上或於步驟 1 上載題目卷／Marking Scheme，再按右上角「✨ AI 分析每題分數與評分建議」，或按「+ 新增題目」手動建立。" : "Upload Question Paper/Marking Scheme in Step 1 or paste on the right, then click '✨ AI Analyze Questions & Suggestions'."}</p>
+          </div>
+        `;
+        return;
+      }
+
+      container.innerHTML = state.rubric.map((q, idx) => {
+        const criteriaText = Array.isArray(q.criteria) ? q.criteria.join("\n") : (q.criteria || "");
+        const suggestionText = q.suggestions || "";
+        return `
+          <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 space-y-3">
+            <div class="flex flex-wrap items-center gap-2">
+              <input type="text" value="${escapeHtml(q.id)}" onchange="updateRubricItem(${idx}, 'id', this.value)"
+                class="w-20 px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--content)] text-xs font-mono font-bold text-center" />
+              <input type="text" value="${escapeHtml(q.title)}" onchange="updateRubricItem(${idx}, 'title', this.value)"
+                placeholder="${state.lang === 'zh' ? '題目主題 / 考核重點' : 'Question topic / summary'}"
+                class="flex-1 min-w-[160px] px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--content)] text-xs font-semibold" />
+              <div class="flex items-center gap-1.5 shrink-0">
+                <input type="number" min="1" max="100" value="${q.maxMarks}" onchange="updateRubricItem(${idx}, 'maxMarks', Number(this.value))"
+                  class="w-16 px-2 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--content)] text-xs font-mono font-bold text-right tabular-nums" />
+                <span class="text-xs text-[var(--muted-foreground)]">${state.lang === "zh" ? "分" : "pts"}</span>
+              </div>
+              <button type="button" onclick="removeRubricItem(${idx})" class="w-7 h-7 rounded-lg hover:bg-[var(--content)] text-[var(--muted-foreground)] hover:text-[var(--error)] text-xs">✕</button>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <div>
+                <label class="block text-xs font-medium text-[var(--muted-foreground)] mb-1">${state.lang === "zh" ? "給分步驟與準則（每行一項，如 [2M] / [2A]）" : "Mark Points & Steps (one per line, e.g. [2M] / [2A])"}</label>
+                <textarea rows="${Math.min(5, Math.max(2, criteriaText.split('\n').length))}"
+                  onchange="updateRubricItem(${idx}, 'criteria', this.value.split('\n').map(s=>s.trim()).filter(Boolean))"
+                  placeholder="[2M] 正確列出公式或步驟&#10;[2A] 準確計算最終答案"
+                  class="w-full px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--content)] text-xs font-mono leading-relaxed focus:outline-none focus:ring-1 focus:ring-[var(--primary)] resize-y">${escapeHtml(criteriaText)}</textarea>
+              </div>
+              <div>
+                <label class="block text-xs font-medium text-[var(--primary)] mb-1">${state.lang === "zh" ? "💡 評分建議與常見扣分位（Marking Advice）" : "💡 Grading Suggestions & Common Pitfalls"}</label>
+                <textarea rows="${Math.min(5, Math.max(2, criteriaText.split('\n').length))}"
+                  onchange="updateRubricItem(${idx}, 'suggestions', this.value)"
+                  placeholder="${state.lang === 'zh' ? '例如：留意學生是否忘記單位、接受等效寫法或跟隨錯誤給分 (f.t.)...' : 'e.g. Watch for missing units, accept equivalent forms, apply follow-through credit...'}"
+                  class="w-full px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--content)] text-xs leading-relaxed focus:outline-none focus:ring-1 focus:ring-[var(--primary)] resize-y">${escapeHtml(suggestionText)}</textarea>
+              </div>
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    function updateRubricItem(idx, field, val) {
+      state.rubric[idx][field] = val;
+      document.getElementById("total-max-marks-badge").textContent = `${t("totalLabel")}: ${getTotalMaxMarks()}`;
+    }
+
+    function addRubricQuestion() {
+      const nextNum = state.rubric.length + 1;
+      state.rubric.push({
+        id: `Q${nextNum}`,
+        title: state.lang === "zh" ? `第 ${nextNum} 題` : `Question ${nextNum}`,
+        maxMarks: 4,
+        criteria: [
+          state.lang === "zh" ? "[2M] 主要解題步驟或概念" : "[2M] Key method or concept",
+          state.lang === "zh" ? "[2A] 正確答案" : "[2A] Correct final answer"
+        ],
+        suggestions: ""
+      });
+      renderRubricList();
+    }
+
+    function removeRubricItem(idx) {
+      state.rubric.splice(idx, 1);
+      renderRubricList();
+    }
+
+    async function analyzeMarkingScheme(isAuto = false) {
+      updateQuizMeta();
+      const text = (state.markingScheme || "").trim();
+      const binaryRefs = getAllBinaryRefFiles();
+      const statusEl = document.getElementById("step2-status-banner");
+
+      if (!text && binaryRefs.length === 0) {
+        if (!isAuto) {
+          statusEl.textContent = state.lang === "zh" ? "請先於步驟 1 上載題目卷／評分檔，或在右側貼上 Marking Scheme 文字。" : "Please upload reference files in Step 1 or paste Marking Scheme text on the right.";
+          statusEl.className = "px-4 py-2.5 rounded-xl border border-[var(--warning)] bg-[var(--card)] text-[var(--warning)] text-xs";
+        }
+        return;
+      }
+
+      const btn = document.getElementById("btn-analyze-scheme");
+      const btnTxt = document.getElementById("btn-analyze-scheme-text");
+      const prevTxt = btnTxt.textContent;
+      btn.disabled = true;
+      btn.classList.add("opacity-60");
+      btnTxt.textContent = state.lang === "zh" ? "AI 分析每題中..." : "Analyzing...";
+      statusEl.textContent = state.lang === "zh" ? "✨ 正在自動分析題目卷與 Marking Scheme，拆解每題分數、M/A/C 步驟與評分建議..." : "✨ Analyzing Question Paper & Marking Scheme for per-question marks and grading suggestions...";
+      statusEl.className = "px-4 py-2.5 rounded-xl border border-[var(--primary)] bg-[var(--card)] text-[var(--primary)] text-xs animate-pulse-soft";
+
+      try {
+        let analyzed;
+        if (state.settings.provider === "gemini" && state.settings.apiKey) {
+          analyzed = await callGeminiSchemeAnalysis(text, binaryRefs);
+        } else if (state.settings.provider === "openai" && state.settings.apiKey) {
+          analyzed = await callOpenAISchemeAnalysis(text, binaryRefs);
+        } else {
+          if (!text && binaryRefs.length > 0) {
+            throw new Error(state.lang === "zh"
+              ? "你上載的是 PDF／圖片檔，示範模式無法直接讀取圖檔文字。請點右上角「示範模式 ⚙」輸入 Gemini API Key 即可用 AI 自動視覺分析每題分數與評分建議！"
+              : "You uploaded PDF/Image reference files. Add a Gemini API key in Settings to visually analyze every question automatically!");
+          }
+          await new Promise(r => setTimeout(r, 650));
+          analyzed = parseMarkingSchemeLocally(text);
+        }
+
+        state.rubric = analyzed.rubric;
+        state.schemeDirty = false;
+        if (analyzed.quizTitle && analyzed.quizTitle.trim()) {
+          state.quizTitle = analyzed.quizTitle.trim();
+          document.getElementById("input-quiz-title").value = state.quizTitle;
+        }
+        if (analyzed.formattedScheme && analyzed.formattedScheme.trim()) {
+          state.markingScheme = analyzed.formattedScheme.trim();
+          document.getElementById("input-marking-scheme").value = state.markingScheme;
+        }
+
+        renderRubricList();
+        renderStep2Summary();
+        const modeTag = (state.settings.provider !== "demo" && state.settings.apiKey)
+          ? (state.settings.provider === "gemini" ? "Gemini AI" : "OpenAI")
+          : (state.lang === "zh" ? "本地智能分析" : "Local Smart Analyzer");
+        statusEl.textContent = state.lang === "zh"
+          ? `✨ 已透過 ${modeTag} 自動分析出 ${state.rubric.length} 道題目（總分 ${getTotalMaxMarks()} 分）、每題給分點及評分建議！你可以直接微調後按「開始 AI 批量批改」。`
+          : `✨ ${modeTag} extracted ${state.rubric.length} question(s) (${getTotalMaxMarks()} marks total) with mark points and grading suggestions!`;
+        statusEl.className = "px-4 py-2.5 rounded-xl border border-[var(--success)] bg-[var(--card)] text-[var(--success)] text-xs";
+      } catch (err) {
+        statusEl.textContent = err.message;
+        statusEl.className = "px-4 py-2.5 rounded-xl border border-[var(--error)] bg-[var(--card)] text-[var(--error)] text-xs";
+      } finally {
+        btn.disabled = false;
+        btn.classList.remove("opacity-60");
+        btnTxt.textContent = prevTxt;
+      }
+    }
+
+    function buildSchemeAnalysisPrompt() {
+      const fbLang = state.gradingOptions.feedbackLang;
+      const langRule = fbLang === "en"
+        ? "Write titles, criteria, and grading suggestions in clear academic English."
+        : (fbLang === "bilingual"
+          ? "Write titles, criteria, and grading suggestions bilingually (Traditional Chinese + English)."
+          : "Write titles, criteria, and grading suggestions in Traditional Chinese (Hong Kong academic style, preserving English technical terms and formulas).");
+      return `You are an expert Hong Kong secondary STEM/ICT exam marker and rubric designer.
+Analyze the provided Question Paper and/or Marking Scheme. For EVERY question and sub-question:
+1. Extract the exact question ID (e.g. Q1(a), Q1(b), Q2), concise topic title, and exact maxMarks.
+2. Break down step-by-step mark points using [M] (Method), [A] (Answer), and [C] (Concept) notation.
+3. Provide practical grading suggestions / common student pitfalls / acceptable alternative answers (評分建議、常見扣分位及可接受等效答案).
+${langRule}
+
+Return ONLY valid JSON (no markdown fences):
+{
+  "quizTitle": "Detected quiz title",
+  "rubric": [
+    {
+      "id": "Q1(a)",
+      "title": "Concise question topic",
+      "maxMarks": 4,
+      "criteria": [
+        "[2M] Method checkpoint",
+        "[2A] Final answer checkpoint"
+      ],
+      "suggestions": "Practical marking advice: watch for common errors, acceptable equivalents, follow-through credit policy."
+    }
+  ],
+  "formattedScheme": "Clean full marking scheme summary"
+}`;
+    }
+
+    async function callGeminiSchemeAnalysis(text, binaryRefs) {
+      const model = state.settings.model || "gemini-2.5-flash";
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(state.settings.apiKey)}`;
+      const parts = [{ text: buildSchemeAnalysisPrompt() }];
+      if (text) parts.push({ text: "Reference Question Paper / Marking Scheme Text:\n" + text });
+      binaryRefs.forEach(att => parts.push({ inlineData: { mimeType: att.mimeType, data: att.base64 } }));
+
+      const res = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ contents: [{ parts }], generationConfig: { responseMimeType: "application/json", temperature: 0.1 } })
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.error?.message || `Gemini HTTP ${res.status}`);
+      }
+      const data = await res.json();
+      const raw = data.candidates?.[0]?.content?.parts?.[0]?.text || "{}";
+      return sanitizeAnalyzedScheme(JSON.parse(raw.replace(/```json|```/g, "").trim()));
+    }
+
+    async function callOpenAISchemeAnalysis(text, binaryRefs) {
+      const model = state.settings.model || "gpt-4o-mini";
+      const content = [{ type: "text", text: buildSchemeAnalysisPrompt() + (text ? "\n\nReference Text:\n" + text : "") }];
+      const imgs = binaryRefs.filter(a => a.type === "img" && a.dataUrl);
+      imgs.forEach(att => content.push({ type: "image_url", image_url: { url: att.dataUrl } }));
+      if (!text && !imgs.length && binaryRefs.some(a => a.type === "pdf")) {
+        throw new Error(state.lang === "zh" ? "OpenAI Vision 不直接讀取 PDF，請改用 Gemini API 或上載 Word (.docx)／圖片。" : "OpenAI Vision cannot read PDFs directly. Use Gemini API or upload Word/Images.");
+      }
+      const res = await fetch("https://api.openai.com/v1/chat/completions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "Authorization": `Bearer ${state.settings.apiKey}` },
+        body: JSON.stringify({ model, response_format: { type: "json_object" }, temperature: 0.1, messages: [{ role: "user", content }] })
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.error?.message || `OpenAI HTTP ${res.status}`);
+      }
+      const data = await res.json();
+      return sanitizeAnalyzedScheme(JSON.parse(data.choices?.[0]?.message?.content || "{}"));
+    }
+
+    function sanitizeAnalyzedScheme(parsed) {
+      const rubric = (parsed.rubric || []).map((q, i) => ({
+        id: String(q.id || `Q${i + 1}`).trim(),
+        title: String(q.title || `Question ${i + 1}`).trim(),
+        maxMarks: Math.max(1, Number(q.maxMarks) || 4),
+        criteria: Array.isArray(q.criteria) ? q.criteria.map(String) : [],
+        suggestions: String(q.suggestions || "")
+      }));
+      return {
+        quizTitle: parsed.quizTitle || "",
+        rubric,
+        formattedScheme: parsed.formattedScheme || ""
+      };
+    }
+
+    function parseMarkingSchemeLocally(text) {
+      const lines = text.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+      const qHeaderRegex = /^(?:(?:Q|Question|題)\s*(\d+(?:\s*\([a-z0-9ivx]+\))?)|第\s*(\d+)\s*題|(\d+)\s*[\.、\)]\s*(?=\S))/i;
+      const blocks = [];
+      let current = null;
+
+      for (const line of lines) {
+        if (line.startsWith("【") && line.endsWith("】")) continue;
+        const m = line.match(qHeaderRegex);
+        if (m) {
+          if (current) blocks.push(current);
+          const rawNum = (m[1] || m[2] || m[3] || String(blocks.length + 1)).replace(/\s+/g, "");
+          const id = rawNum.toUpperCase().startsWith("Q") ? rawNum : `Q${rawNum}`;
+          const rest = line.slice(m[0].length).replace(/^[:：\-\—\s]+/, "").trim();
+          current = { id, headerLine: line, rest, bodyLines: [] };
+        } else if (current) {
+          current.bodyLines.push(line);
+        }
+      }
+      if (current) blocks.push(current);
+
+      if (blocks.length === 0) {
+        return {
+          quizTitle: "",
+          rubric: [{
+            id: "Q1",
+            title: (lines[0] || "Question 1").slice(0, 60),
+            maxMarks: 10,
+            criteria: lines.slice(0, 6),
+            suggestions: state.lang === "zh"
+              ? "留意檢查學生的中間推導步驟是否完整，如計算過程正確但最後抄錯數值可酌情保留方法分 (M)。"
+              : "Check intermediate working steps carefully; award partial method credit (M) if reasoning is valid despite minor slip."
+          }],
+          formattedScheme: ""
+        };
+      }
+
+      const rubric = blocks.map(b => {
+        let maxMarks = 0;
+        const headerMarkMatch = b.headerLine.match(/(?:\(|\[|（)\s*(\d+)\s*(?:marks?|pts?|分|M)?\s*(?:\)|\]|）)/i)
+          || b.headerLine.match(/(\d+)\s*(?:marks?|分)\b/i);
+        if (headerMarkMatch) maxMarks = Number(headerMarkMatch[1]);
+
+        let stepSum = 0;
+        const criteria = b.bodyLines.map(l => {
+          const cleaned = l.replace(/^[-•*]\s*/, "").trim();
+          const stepMatch = cleaned.match(/[\[\(（]\s*(\d+)\s*[MACF分]?\s*[\]\)）]/i) || cleaned.match(/\b(\d+)\s*[MAC]\b/);
+          if (stepMatch) stepSum += Number(stepMatch[1]);
+          return cleaned;
+        }).filter(Boolean);
+
+        if (!maxMarks) maxMarks = stepSum > 0 ? stepSum : 5;
+        const cleanTitle = b.rest
+          .replace(/(?:\(|\[|（)\s*\d+\s*(?:marks?|pts?|分|M)?\s*(?:\)|\]|）)/ig, "")
+          .replace(/^[\-\—:：\s]+/, "")
+          .trim()
+          .slice(0, 72) || b.id;
+
+        const mPart = Math.max(1, Math.floor(maxMarks / 2));
+        const aPart = Math.max(1, maxMarks - mPart);
+
+        return {
+          id: b.id,
+          title: cleanTitle,
+          maxMarks,
+          criteria: criteria.length > 0 ? criteria : [
+            state.lang === "zh" ? `[${mPart}M] 核心解題步驟／公式代入` : `[${mPart}M] Key method / formula setup`,
+            state.lang === "zh" ? `[${aPart}A] 最終準確答案與關鍵詞` : `[${aPart}A] Correct final answer & key terms`
+          ],
+          suggestions: state.lang === "zh"
+            ? `此題佔 ${maxMarks} 分：建議核對關鍵步驟是否齊全，接受等效算式或寫法；若學生中間出錯但後續推導合理，可考慮給予步驟跟隨分 (f.t.)。`
+            : `Worth ${maxMarks} marks: check essential method checkpoints, accept equivalent expressions, and consider follow-through (f.t.) credit where appropriate.`
+        };
+      });
+
+      return { quizTitle: "", rubric, formattedScheme: "" };
+    }
+
+    // ==================== STEP 3: BATCH & SINGLE AI GRADING ENGINE ====================
+    async function runBatchGrading() {
+      if (!state.papers.length) {
+        showToast(state.lang === "zh" ? "請先在步驟 1 上載學生答卷" : "Please upload student scripts in Step 1 first");
+        goToStep(1);
+        return;
+      }
+      if (!state.rubric.length) {
+        state.rubric.push({ id: "Q1", title: state.lang === "zh" ? "整體答卷評核" : "Overall Script Assessment", maxMarks: 10, criteria: [], suggestions: "" });
+        renderRubricList();
+      }
+
+      let targets = state.papers.filter(p => p.status === "pending");
+      if (targets.length === 0) targets = [...state.papers];
+
+      const bar = document.getElementById("batch-progress-bar");
+      const fill = document.getElementById("batch-progress-fill");
+      const pct = document.getElementById("batch-progress-pct");
+      const text = document.getElementById("batch-progress-text");
+      bar.classList.remove("hidden");
+
+      for (let i = 0; i < targets.length; i++) {
+        const paper = targets[i];
+        text.textContent = state.lang === "zh"
+          ? `AI 正在批改 (${i + 1}/${targets.length})：${paper.studentName}...`
+          : `AI marking (${i + 1}/${targets.length}): ${paper.studentName}...`;
+        const progress = Math.round(((i + 0.35) / targets.length) * 100);
+        fill.style.width = progress + "%";
+        pct.textContent = progress + "%";
+
+        try {
+          paper.result = await evaluatePaper(paper);
+          paper.status = "marked";
+        } catch (err) {
+          showToast((state.lang === "zh" ? "批改失敗：" : "Marking error: ") + err.message);
+          break;
+        }
+        const donePct = Math.round(((i + 1) / targets.length) * 100);
+        fill.style.width = donePct + "%";
+        pct.textContent = donePct + "%";
+        renderAll();
+      }
+
+      setTimeout(() => {
+        bar.classList.add("hidden");
+        state.selectedPaperId = targets[0].id;
+        goToStep(3);
+        switchResultsSubtab("review");
+        showToast(state.lang === "zh" ? `已完成 ${targets.length} 份試卷批改！` : `Finished marking ${targets.length} script(s)!`);
+      }, 350);
+    }
+
+    async function gradeCurrentStudent() {
+      const paper = state.papers.find(p => p.id === state.selectedPaperId);
+      if (!paper) return;
+      if (!state.rubric.length) {
+        state.rubric.push({ id: "Q1", title: state.lang === "zh" ? "整體答卷評核" : "Overall Assessment", maxMarks: 10, criteria: [], suggestions: "" });
+      }
+      const btn = document.getElementById("btn-regrade-single");
+      btn.disabled = true;
+      btn.classList.add("opacity-60");
+      showToast(state.lang === "zh" ? `正在批改 ${paper.studentName}...` : `Marking ${paper.studentName}...`);
+      try {
+        paper.result = await evaluatePaper(paper);
+        paper.status = "marked";
+        renderAll();
+        showToast(state.lang === "zh" ? "AI 批改完成！" : "AI marking complete!");
+      } catch (err) {
+        showToast((state.lang === "zh" ? "AI 批改錯誤：" : "AI Error: ") + err.message);
+      } finally {
+        btn.disabled = false;
+        btn.classList.remove("opacity-60");
+      }
+    }
+
+    async function evaluatePaper(paper) {
+      if (state.settings.provider === "gemini" && state.settings.apiKey) {
+        return await callGeminiMarking(paper);
+      }
+      if (state.settings.provider === "openai" && state.settings.apiKey) {
+        return await callOpenAIMarking(paper);
+      }
+      await new Promise(r => setTimeout(r, 700));
+      return runDemoMarking(paper);
+    }
+
+    function buildGradingPrompt(paper) {
+      const opt = state.gradingOptions;
+      const langInstruction = opt.feedbackLang === "en"
+        ? "Write all comments, strengths, weaknesses, and suggestions in clear academic English."
+        : (opt.feedbackLang === "bilingual"
+          ? "Write all feedback bilingually in Traditional Chinese followed by English."
+          : "Write all comments, strengths, weaknesses, and suggestions in Traditional Chinese (Hong Kong academic style).");
+
+      const detailMap = {
+        fuller: "Provide thorough, specific step-by-step comments explaining exactly why marks were awarded or deducted.",
+        concise: "Keep feedback concise and scannable in short bullet-like sentences.",
+        with_drill: "Provide thorough comments AND include 1–2 short targeted follow-up practice questions inside 'suggestions'."
+      };
+
+      const strictnessMap = {
+        standard: "Follow standard HKDSE marking criteria: award Method (M), Concept (C), and Answer (A) marks fairly.",
+        lenient: "Be encouraging and generous with partial method credit when reasoning is on the right track.",
+        strict: "Be strict: deduct marks for missing units, syntax errors, imprecise terminology, or skipped steps."
+      };
+
+      const pageNote = paper.pageRange
+        ? `\nCRITICAL PAGE SCOPE: The attached PDF contains multiple students. Grade ONLY pages ${paper.pageRange.start} to ${paper.pageRange.end} (1-indexed) belonging to ${paper.studentName} (${paper.studentId}). Completely ignore all other pages!`
+        : "";
+
+      const customSkill = opt.customSkill.trim() ? `\nTeacher Custom Grading Rules: ${opt.customSkill.trim()}` : "";
+
+      return `You are an expert Hong Kong secondary STEM/ICT teacher and AI Marker.
+Subject: ${state.subject}
+Quiz Title: ${state.quizTitle || "Assessment"}
+Grading Mode: ${opt.mode}
+Strictness: ${strictnessMap[opt.strictness] || strictnessMap.standard}
+Detail Level: ${detailMap[opt.detail] || detailMap.fuller}
+${langInstruction}${customSkill}${pageNote}
+
+Reference Marking Scheme Text:
+${state.markingScheme || "(Refer to structured rubric below)"}
+
+Structured Per-Question Rubric & Grading Suggestions (JSON):
+${JSON.stringify(state.rubric)}
+
+Return ONLY a valid JSON object matching this exact schema (no markdown fences):
+{
+  "questions": [
+    {
+      "id": "Q1",
+      "score": 4,
+      "maxMarks": 6,
+      "chips": [
+        {"label": "2M Method", "earned": true, "value": 2},
+        {"label": "2A Final Ans", "earned": false, "value": 2}
+      ],
+      "comment": "Detailed step-by-step feedback and specific error diagnosis."
+    }
+  ],
+  "strengths": "Key strengths observed.",
+  "weaknesses": "Main conceptual or procedural errors.",
+  "suggestions": "Concrete improvement plan and next-step practice."
+}`;
+    }
+
+    async function callGeminiMarking(paper) {
+      const model = state.settings.model || "gemini-2.5-flash";
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(state.settings.apiKey)}`;
+      const parts = [{ text: buildGradingPrompt(paper) }];
+
+      const binaryRefs = getAllBinaryRefFiles();
+      if (binaryRefs.length > 0) {
+        parts.push({ text: "Attached Reference Question Paper / Marking Scheme file(s):" });
+        binaryRefs.forEach(att => parts.push({ inlineData: { mimeType: att.mimeType, data: att.base64 } }));
+      }
+
+      parts.push({ text: `Student: ${paper.studentName} (${paper.studentId})` });
+      if (paper.fileType === "text" || paper.fileType === "docx") {
+        parts.push({ text: "Student Answer:\n" + paper.rawText });
+      } else if (paper.fileType === "images" && paper.images) {
+        paper.images.forEach((img, idx) => {
+          parts.push({ text: `Student Script Page ${idx + 1}:` });
+          parts.push({ inlineData: { mimeType: img.mimeType, data: img.base64 } });
+        });
+      } else if (paper.base64) {
+        parts.push({ inlineData: { mimeType: paper.mimeType || "image/png", data: paper.base64 } });
+      }
+
+      const res = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ contents: [{ parts }], generationConfig: { responseMimeType: "application/json", temperature: 0.2 } })
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.error?.message || `Gemini HTTP ${res.status}`);
+      }
+      const data = await res.json();
+      const raw = data.candidates?.[0]?.content?.parts?.[0]?.text || "{}";
+      return sanitizeAiResult(JSON.parse(raw.replace(/```json|```/g, "").trim()));
+    }
+
+    async function callOpenAIMarking(paper) {
+      const model = state.settings.model || "gpt-4o-mini";
+      const content = [{ type: "text", text: buildGradingPrompt(paper) + `\n\nStudent: ${paper.studentName} (${paper.studentId})` }];
+      getAllBinaryRefFiles().filter(a => a.type === "img" && a.dataUrl).forEach(att => {
+        content.push({ type: "image_url", image_url: { url: att.dataUrl } });
+      });
+
+      if (paper.fileType === "text" || paper.fileType === "docx") {
+        content.push({ type: "text", text: "Student Answer:\n" + paper.rawText });
+      } else if (paper.fileType === "images" && paper.images) {
+        paper.images.forEach(img => content.push({ type: "image_url", image_url: { url: img.dataUrl } }));
+      } else if (paper.fileType === "image" && paper.previewUrl) {
+        content.push({ type: "image_url", image_url: { url: paper.previewUrl } });
+      } else if (paper.fileType === "pdf") {
+        throw new Error(state.lang === "zh" ? "OpenAI Vision 不直接支援 PDF，請改用 Gemini API 或上載圖片／Word。" : "OpenAI Vision cannot read PDFs directly. Use Gemini API or upload images/Word.");
+      }
+
+      const res = await fetch("https://api.openai.com/v1/chat/completions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "Authorization": `Bearer ${state.settings.apiKey}` },
+        body: JSON.stringify({ model, response_format: { type: "json_object" }, temperature: 0.2, messages: [{ role: "user", content }] })
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.error?.message || `OpenAI HTTP ${res.status}`);
+      }
+      const data = await res.json();
+      return sanitizeAiResult(JSON.parse(data.choices?.[0]?.message?.content || "{}"));
+    }
+
+    function sanitizeAiResult(parsed) {
+      const questions = (parsed.questions || []).map((q, idx) => {
+        const ref = state.rubric[idx] || { id: q.id || `Q${idx + 1}`, maxMarks: q.maxMarks || 5 };
+        const maxM = Number(q.maxMarks) || Number(ref.maxMarks) || 5;
+        return {
+          id: q.id || ref.id,
+          score: Math.min(maxM, Math.max(0, Number(q.score) || 0)),
+          maxMarks: maxM,
+          chips: Array.isArray(q.chips) ? q.chips : [],
+          comment: q.comment || ""
+        };
+      });
+      return {
+        questions,
+        strengths: parsed.strengths || "",
+        weaknesses: parsed.weaknesses || "",
+        suggestions: parsed.suggestions || ""
+      };
+    }
+
+    function runDemoMarking(paper) {
+      const textSample = (paper.rawText || "").toLowerCase();
+      const rangeInfo = paper.pageRange ? ` (P.${paper.pageRange.start}–${paper.pageRange.end})` : "";
+      const questions = state.rubric.map((rq, idx) => {
+        const maxM = Number(rq.maxMarks) || 5;
+        const mVal = Math.max(1, Math.floor(maxM / 2));
+        const aVal = maxM - mVal;
+        const hasKeyword = textSample.length > 0 && (textSample.includes(rq.id.toLowerCase()) || textSample.length > 25);
+        const earnedA = hasKeyword ? (idx % 2 === 0) : (idx === 0);
+        const score = mVal + (earnedA ? aVal : 0);
+        return {
+          id: rq.id,
+          score,
+          maxMarks: maxM,
+          chips: [
+            { label: `${mVal}M ${state.lang === "zh" ? "解題步驟" : "Method"}`, earned: true, value: mVal },
+            { label: `${aVal}A ${state.lang === "zh" ? "答案與概念" : "Answer"}`, earned: earnedA, value: aVal }
+          ],
+          comment: state.lang === "zh"
+            ? (earnedA
+              ? `【示範模式${rangeInfo}】已對照「${rq.title}」的評分準則給予步驟分與答案分。輸入 Gemini API Key 後可進行真實手寫圖片／PDF 批改。`
+              : `【示範模式${rangeInfo}】已給予部分方法分，但「${rq.title}」的最終推導或關鍵步驟仍需加強。輸入 Gemini API Key 後可精準讀取學生作答細節。`)
+            : (earnedA
+              ? `[Demo Mode${rangeInfo}] Method and answer credit awarded against "${rq.title}". Add a Gemini API key in Settings for real vision/PDF grading.`
+              : `[Demo Mode${rangeInfo}] Partial method credit awarded for "${rq.title}"; final step needs attention. Add a Gemini API key for real OCR grading.`)
+        };
+      });
+
+      return {
+        questions,
+        strengths: state.lang === "zh"
+          ? "答卷架構清晰，能依題號列出主要解題步驟。"
+          : "Clear structure following question order with logical setup.",
+        weaknesses: state.lang === "zh"
+          ? "部分題目缺少中間驗證或關鍵概念解釋（目前為示範模式模擬結果）。"
+          : "Some intermediate steps or key concept justifications need reinforcement (Demo Mode simulation).",
+        suggestions: state.lang === "zh"
+          ? "建議對照步驟 2 的評分準則檢視每題關鍵給分點；切換至實時 Gemini 模式可精準批改手寫掃描卷與 PDF。"
+          : "Review the Step 2 marking criteria checkpoints; switch to Live Gemini mode in Settings for full vision-based grading."
+      };
+    }
+
+    // ==================== REVIEW WORKSPACE RENDERING ====================
+    function calcPaperScore(paper) {
+      if (!paper.result || !paper.result.questions) return 0;
+      return paper.result.questions.reduce((s, q) => s + (Number(q.score) || 0), 0);
+    }
+
+    function calcPaperMax(paper) {
+      if (!paper.result || !paper.result.questions) return getTotalMaxMarks();
+      return paper.result.questions.reduce((s, q) => s + (Number(q.maxMarks) || 0), 0);
+    }
+
+    function renderReviewView() {
+      const pills = document.getElementById("review-student-pills");
+      if (!state.papers.length) {
+        pills.innerHTML = `<span class="text-xs text-[var(--muted-foreground)]">${state.lang === "zh" ? "尚未上載學生答卷，請先到「1. 上載檔案」加入試卷。" : "No student scripts loaded yet. Upload scripts in Step 1 first."}</span>`;
+        document.getElementById("viewer-student-header").textContent = state.lang === "zh" ? "學生試卷預覽" : "Script Preview";
+        document.getElementById("viewer-file-badge").textContent = "—";
+        document.getElementById("viewer-page-badge").classList.add("hidden");
+        document.getElementById("viewer-zoom-controls").classList.add("hidden");
+        document.getElementById("viewer-multi-pager").classList.add("hidden");
+        document.getElementById("script-viewer-body").innerHTML = `<div class="text-xs text-[var(--muted-foreground)] py-16 text-center">${state.lang === "zh" ? "請先上載學生答卷（支援 AI Split / Word / PDF / 圖片）" : "Upload student scripts to preview here"}</div>`;
+        document.getElementById("review-empty-state").classList.add("hidden");
+        document.getElementById("review-feedback-panel").classList.add("hidden");
+        return;
+      }
+
+      if (!state.selectedPaperId || !state.papers.some(p => p.id === state.selectedPaperId)) {
+        state.selectedPaperId = state.papers[0].id;
+      }
+
+      pills.innerHTML = state.papers.map(p => {
+        const active = p.id === state.selectedPaperId;
+        const dotColor = p.status === "reviewed" ? "bg-[var(--success)]" : (p.status === "marked" ? "bg-[var(--primary)]" : "bg-[var(--warning)]");
+        const scoreTag = p.result ? `${calcPaperScore(p)}/${calcPaperMax(p)}` : "—";
+        return `
+          <button type="button" onclick="selectReviewPaper('${p.id}')" class="px-3 py-1.5 rounded-lg border text-xs font-medium whitespace-nowrap flex items-center gap-2 transition-colors ${active ? "border-[var(--primary)] bg-[var(--content)] text-[var(--foreground)]" : "border-[var(--border)] bg-transparent text-[var(--muted-foreground)] hover:bg-[var(--content)]"}">
+            <span class="w-2 h-2 rounded-full ${dotColor}"></span>
+            <span>${escapeHtml(p.studentName)}</span>
+            <span class="font-mono tabular-nums text-[var(--muted-foreground)]">${scoreTag}</span>
+          </button>
+        `;
+      }).join("");
+
+      const paper = state.papers.find(p => p.id === state.selectedPaperId);
+      renderScriptViewer(paper);
+      renderFeedbackPane(paper);
+    }
+
+    function selectReviewPaper(id) {
+      state.selectedPaperId = id;
+      state.viewerZoom = 1;
+      state.viewerRotation = 0;
+      state.viewerImageIdx = 0;
+      renderReviewView();
+    }
+
+    function renderScriptViewer(paper) {
+      document.getElementById("viewer-student-header").textContent = `${paper.studentName} (${paper.studentId})`;
+      document.getElementById("viewer-file-badge").textContent = paper.fileType.toUpperCase();
+      const pageBadge = document.getElementById("viewer-page-badge");
+      if (paper.pageRange) {
+        pageBadge.textContent = `P.${paper.pageRange.start}–${paper.pageRange.end}`;
+        pageBadge.classList.remove("hidden");
+      } else {
+        pageBadge.classList.add("hidden");
+      }
+
+      const isImageLike = paper.fileType === "image" || paper.fileType === "images";
+      document.getElementById("viewer-zoom-controls").classList.toggle("hidden", !isImageLike);
+      document.getElementById("viewer-zoom-label").textContent = Math.round(state.viewerZoom * 100) + "%";
+
+      const pager = document.getElementById("viewer-multi-pager");
+      if (paper.fileType === "images" && paper.images && paper.images.length > 1) {
+        pager.classList.remove("hidden");
+        pager.classList.add("flex");
+        state.viewerImageIdx = Math.min(paper.images.length - 1, Math.max(0, state.viewerImageIdx));
+        document.getElementById("viewer-multi-label").textContent = `${state.viewerImageIdx + 1}/${paper.images.length}`;
+      } else {
+        pager.classList.add("hidden");
+        pager.classList.remove("flex");
+      }
+
+      const body = document.getElementById("script-viewer-body");
+      if (paper.fileType === "image" && paper.previewUrl) {
+        body.innerHTML = `
+          <div class="transition-transform origin-top duration-150" style="transform: scale(${state.viewerZoom}) rotate(${state.viewerRotation}deg);">
+            <img src="${paper.previewUrl}" alt="Student Script" class="max-w-full rounded-lg shadow-md border border-[var(--border)] bg-white" />
+          </div>
+        `;
+      } else if (paper.fileType === "images" && paper.images && paper.images.length) {
+        const curImg = paper.images[state.viewerImageIdx] || paper.images[0];
+        body.innerHTML = `
+          <div class="transition-transform origin-top duration-150" style="transform: scale(${state.viewerZoom}) rotate(${state.viewerRotation}deg);">
+            <img src="${curImg.dataUrl}" alt="Student Script Page" class="max-w-full rounded-lg shadow-md border border-[var(--border)] bg-white" />
+          </div>
+        `;
+      } else if (paper.fileType === "pdf" && paper.previewUrl) {
+        const pageHash = paper.pageRange ? `#page=${paper.pageRange.start}` : "";
+        body.innerHTML = `
+          <iframe src="${paper.previewUrl}${pageHash}" class="w-full h-[640px] rounded-lg border border-[var(--border)] bg-white" title="PDF Preview"></iframe>
+        `;
+      } else if (paper.fileType === "docx") {
+        body.innerHTML = `
+          <div class="w-full bg-[var(--card)] border border-[var(--border)] rounded-lg overflow-hidden shadow-sm">
+            <div class="px-4 py-2 border-b border-[var(--border)] bg-[var(--sidebar)] flex items-center justify-between text-xs">
+              <span class="font-semibold text-[var(--primary)]">Word (.docx) · ${escapeHtml(paper.fileName || "")}</span>
+              <span class="text-[var(--muted-foreground)]">${state.lang === "zh" ? "已自動擷取內文與表格" : "Text & tables extracted"}</span>
+            </div>
+            <div class="p-5 text-xs leading-relaxed whitespace-pre-wrap text-[var(--foreground)]">${escapeHtml(paper.rawText || "")}</div>
+          </div>
+        `;
+      } else {
+        body.innerHTML = `
+          <div class="w-full bg-[var(--card)] border border-[var(--border)] rounded-lg p-5 font-mono text-xs leading-relaxed whitespace-pre-wrap text-[var(--foreground)]">${escapeHtml(paper.rawText || "")}</div>
+        `;
+      }
+    }
+
+    function stepViewerPage(delta) {
+      const paper = state.papers.find(p => p.id === state.selectedPaperId);
+      if (!paper || !paper.images) return;
+      state.viewerImageIdx = Math.min(paper.images.length - 1, Math.max(0, state.viewerImageIdx + delta));
+      renderScriptViewer(paper);
+    }
+
+    function adjustZoom(delta) {
+      state.viewerZoom = Math.min(2.2, Math.max(0.5, state.viewerZoom + delta));
+      const paper = state.papers.find(p => p.id === state.selectedPaperId);
+      if (paper) renderScriptViewer(paper);
+    }
+
+    function rotateViewer() {
+      state.viewerRotation = (state.viewerRotation + 90) % 360;
+      const paper = state.papers.find(p => p.id === state.selectedPaperId);
+      if (paper) renderScriptViewer(paper);
+    }
+
+    function resetViewer() {
+      state.viewerZoom = 1;
+      state.viewerRotation = 0;
+      const paper = state.papers.find(p => p.id === state.selectedPaperId);
+      if (paper) renderScriptViewer(paper);
+    }
+
+    function renderFeedbackPane(paper) {
+      const emptyEl = document.getElementById("review-empty-state");
+      const panelEl = document.getElementById("review-feedback-panel");
+
+      if (!paper.result) {
+        emptyEl.classList.remove("hidden");
+        panelEl.classList.add("hidden");
+        return;
+      }
+      emptyEl.classList.add("hidden");
+      panelEl.classList.remove("hidden");
+
+      const total = calcPaperScore(paper);
+      const max = calcPaperMax(paper);
+      const pct = max > 0 ? Math.round((total / max) * 100) : 0;
+
+      document.getElementById("review-total-score").textContent = total;
+      document.getElementById("review-max-score").textContent = `/ ${max}`;
+      document.getElementById("review-student-name").textContent = paper.studentName;
+      document.getElementById("review-student-id").textContent = paper.studentId;
+      document.getElementById("review-grade-pill").textContent = `${pct}%`;
+
+      const revBtn = document.getElementById("btn-toggle-reviewed");
+      const revTxt = document.getElementById("btn-toggle-reviewed-text");
+      if (paper.status === "reviewed") {
+        revBtn.className = "px-3.5 py-2 rounded-lg border border-[var(--success)] bg-[var(--success)] text-white text-xs font-semibold transition-colors flex items-center gap-1.5";
+        revTxt.textContent = t("markedReviewed");
+      } else {
+        revBtn.className = "px-3.5 py-2 rounded-lg border border-[var(--border)] bg-[var(--content)] hover:border-[var(--success)] text-[var(--foreground)] text-xs font-semibold transition-colors flex items-center gap-1.5";
+        revTxt.textContent = t("markReviewed");
+      }
+
+      const qContainer = document.getElementById("review-questions-container");
+      qContainer.innerHTML = paper.result.questions.map((q, qIdx) => {
+        const rubricRef = state.rubric.find(r => r.id === q.id);
+        const qTitle = rubricRef ? rubricRef.title : "";
+        const chipsHtml = (q.chips || []).map((c, cIdx) => `
+          <button type="button" onclick="toggleChip(${qIdx}, ${cIdx})" class="px-2 py-0.5 rounded-md text-xs font-medium border transition-colors ${c.earned ? "border-[var(--success)] text-[var(--success)] bg-[var(--content)]" : "border-[var(--border)] text-[var(--muted-foreground)] line-through opacity-75"}">
+            ${c.earned ? "✓" : "✗"} ${escapeHtml(c.label)}
+          </button>
+        `).join("");
+
+        return `
+          <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3.5 space-y-2.5">
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-2 min-w-0">
+                <span class="px-2 py-0.5 rounded bg-[var(--content)] border border-[var(--border)] font-mono text-xs font-bold">${escapeHtml(q.id)}</span>
+                <span class="text-xs font-medium truncate text-[var(--foreground)]">${escapeHtml(qTitle)}</span>
+              </div>
+              <div class="flex items-center gap-1 shrink-0">
+                <input type="number" min="0" max="${q.maxMarks}" step="0.5" value="${q.score}"
+                  onchange="updateQuestionScore(${qIdx}, this.value)"
+                  class="w-14 px-2 py-1 rounded-md border border-[var(--border)] bg-[var(--content)] text-xs font-mono font-bold text-right tabular-nums focus:outline-none focus:ring-1 focus:ring-[var(--primary)]" />
+                <span class="text-xs text-[var(--muted-foreground)] font-mono">/ ${q.maxMarks}</span>
+              </div>
+            </div>
+            ${chipsHtml ? `<div class="flex flex-wrap gap-1.5">${chipsHtml}</div>` : ""}
+            <textarea rows="2" onchange="updateQuestionComment(${qIdx}, this.value)"
+              class="w-full px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--content)] text-xs text-[var(--foreground)] focus:outline-none focus:ring-1 focus:ring-[var(--primary)] resize-y">${escapeHtml(q.comment)}</textarea>
+          </div>
+        `;
+      }).join("");
+
+      document.getElementById("edit-strengths").value = paper.result.strengths || "";
+      document.getElementById("edit-weaknesses").value = paper.result.weaknesses || "";
+      document.getElementById("edit-suggestions").value = paper.result.suggestions || "";
+    }
+
+    function toggleChip(qIdx, cIdx) {
+      const paper = state.papers.find(p => p.id === state.selectedPaperId);
+      if (!paper || !paper.result) return;
+      const q = paper.result.questions[qIdx];
+      q.chips[cIdx].earned = !q.chips[cIdx].earned;
+      const chipSum = q.chips.reduce((s, c) => s + (c.earned ? (Number(c.value) || 0) : 0), 0);
+      q.score = Math.min(q.maxMarks, chipSum);
+      renderReviewView();
+      renderStudentFilesList();
+    }
+
+    function updateQuestionScore(qIdx, val) {
+      const paper = state.papers.find(p => p.id === state.selectedPaperId);
+      if (!paper || !paper.result) return;
+      const q = paper.result.questions[qIdx];
+      q.score = Math.min(q.maxMarks, Math.max(0, Number(val) || 0));
+      renderReviewView();
+      renderStudentFilesList();
+    }
+
+    function updateQuestionComment(qIdx, val) {
+      const paper = state.papers.find(p => p.id === state.selectedPaperId);
+      if (paper && paper.result) paper.result.questions[qIdx].comment = val;
+    }
+
+    function saveOverallEdits() {
+      const paper = state.papers.find(p => p.id === state.selectedPaperId);
+      if (!paper || !paper.result) return;
+      paper.result.strengths = document.getElementById("edit-strengths").value;
+      paper.result.weaknesses = document.getElementById("edit-weaknesses").value;
+      paper.result.suggestions = document.getElementById("edit-suggestions").value;
+    }
+
+    function toggleReviewedStatus() {
+      const paper = state.papers.find(p => p.id === state.selectedPaperId);
+      if (!paper || !paper.result) return;
+      paper.status = paper.status === "reviewed" ? "marked" : "reviewed";
+      renderAll();
+    }
+
+    function refineFeedback(mode) {
+      const paper = state.papers.find(p => p.id === state.selectedPaperId);
+      if (!paper || !paper.result) return;
+      const r = paper.result;
+      if (mode === "encouraging") {
+        const prefix = state.lang === "zh" ? "做得很好！看得出你在這個單元很有潛力。" : "Great effort! You show strong potential here. ";
+        if (!r.strengths.startsWith(prefix.slice(0, 4))) r.strengths = prefix + r.strengths;
+        r.suggestions += state.lang === "zh" ? " 繼續保持細心審題與檢查步驟的習慣，下次必定更進一步！" : " Keep up this careful step-by-step habit!";
+      } else if (mode === "concise") {
+        r.strengths = r.strengths.split(/[。\.]/)[0] + (state.lang === "zh" ? "。" : ".");
+        r.weaknesses = r.weaknesses.split(/[。\.]/)[0] + (state.lang === "zh" ? "。" : ".");
+      } else if (mode === "steps") {
+        const drill = state.lang === "zh"
+          ? "\n【跟進練習建議】請針對是次失分題目重做 2 題同類型練習，並逐行寫出完整推導與驗算步驟。"
+          : "\n[Follow-up Practice] Rework 2 similar questions for the missed items, showing every intermediate step and verification.";
+        if (!r.suggestions.includes("跟進練習") && !r.suggestions.includes("Follow-up Practice")) r.suggestions += drill;
+      }
+      renderFeedbackPane(paper);
+      showToast(state.lang === "zh" ? "已優化評語" : "Feedback refined");
+    }
+
+    // ==================== CLASS ANALYTICS & CSV EXPORT ====================
+    function renderAnalytics() {
+      const graded = state.papers.filter(p => p.result);
+      const maxTotal = getTotalMaxMarks() || 10;
+      const scores = graded.map(p => calcPaperScore(p));
+      const avg = scores.length ? (scores.reduce((a, b) => a + b, 0) / scores.length).toFixed(1) : "—";
+      const avgPct = scores.length ? Math.round((Number(avg) / maxTotal) * 100) : 0;
+      const high = scores.length ? Math.max(...scores) : "—";
+      const low = scores.length ? Math.min(...scores) : "—";
+      const passCount = scores.filter(s => s >= maxTotal * 0.5).length;
+      const passRate = scores.length ? Math.round((passCount / scores.length) * 100) + "%" : "—";
+
+      document.getElementById("analytics-kpis").innerHTML = `
+        <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4">
+          <div class="text-xs text-[var(--muted-foreground)]">${t("kpiGraded")}</div>
+          <div class="text-2xl font-bold tabular-nums mt-1">${graded.length} <span class="text-xs font-normal text-[var(--muted-foreground)]">/ ${state.papers.length}</span></div>
+        </div>
+        <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4">
+          <div class="text-xs text-[var(--muted-foreground)]">${t("kpiAvg")}</div>
+          <div class="text-2xl font-bold tabular-nums mt-1">${avg} <span class="text-xs font-normal text-[var(--muted-foreground)]">(${avgPct}%)</span></div>
+        </div>
+        <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4">
+          <div class="text-xs text-[var(--muted-foreground)]">${t("kpiRange")}</div>
+          <div class="text-2xl font-bold tabular-nums mt-1">${high} <span class="text-xs font-normal text-[var(--muted-foreground)]">/ ${low}</span></div>
+        </div>
+        <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4">
+          <div class="text-xs text-[var(--muted-foreground)]">${t("kpiPass")}</div>
+          <div class="text-2xl font-bold tabular-nums mt-1 text-[var(--success)]">${passRate}</div>
+        </div>
+      `;
+
+      const buckets = [
+        { label: "0–49%", count: 0, color: "var(--error)" },
+        { label: "50–69%", count: 0, color: "var(--warning)" },
+        { label: "70–84%", count: 0, color: "var(--chart-1)" },
+        { label: "85–100%", count: 0, color: "var(--success)" }
+      ];
+      graded.forEach(p => {
+        const pct = (calcPaperScore(p) / (calcPaperMax(p) || 1)) * 100;
+        if (pct < 50) buckets[0].count++;
+        else if (pct < 70) buckets[1].count++;
+        else if (pct < 85) buckets[2].count++;
+        else buckets[3].count++;
+      });
+      const maxBucket = Math.max(1, ...buckets.map(b => b.count));
+      const barsSvg = buckets.map((b, i) => {
+        const barH = Math.round((b.count / maxBucket) * 110);
+        const x = 28 + i * 86;
+        const y = 135 - barH;
+        return `
+          <g>
+            <rect x="${x}" y="${y}" width="48" height="${Math.max(4, barH)}" rx="6" fill="${b.color}" opacity="0.88" />
+            <text x="${x + 24}" y="${y - 8}" text-anchor="middle" font-size="12" font-weight="600" fill="var(--foreground)">${b.count}</text>
+            <text x="${x + 24}" y="156" text-anchor="middle" font-size="12" fill="var(--muted-foreground)">${b.label}</text>
+          </g>
+        `;
+      }).join("");
+      document.getElementById("chart-distribution").innerHTML = `
+        <svg viewBox="0 0 380 170" class="w-full max-w-[420px] h-auto mx-auto">
+          <line x1="16" y1="136" x2="364" y2="136" stroke="var(--border)" stroke-width="1"/>
+          ${barsSvg}
+        </svg>
+      `;
+
+      document.getElementById("chart-question-mastery").innerHTML = state.rubric.length ? state.rubric.map((rq, idx) => {
+        let sum = 0, cnt = 0;
+        graded.forEach(p => {
+          const found = p.result.questions.find(q => q.id === rq.id) || p.result.questions[idx];
+          if (found) { sum += Number(found.score) || 0; cnt++; }
+        });
+        const avgQ = cnt ? sum / cnt : 0;
+        const pctQ = rq.maxMarks > 0 ? Math.round((avgQ / rq.maxMarks) * 100) : 0;
+        const barColor = pctQ >= 75 ? "bg-[var(--success)]" : (pctQ >= 50 ? "bg-[var(--warning)]" : "bg-[var(--error)]");
+        return `
+          <div class="space-y-1">
+            <div class="flex items-center justify-between text-xs">
+              <span class="font-medium truncate pr-2"><span class="font-mono font-bold mr-1">${escapeHtml(rq.id)}</span>${escapeHtml(rq.title)}</span>
+              <span class="font-mono tabular-nums text-[var(--muted-foreground)] shrink-0">${avgQ.toFixed(1)}/${rq.maxMarks} (${pctQ}%)</span>
+            </div>
+            <div class="w-full h-2.5 rounded-full bg-[var(--content)] overflow-hidden border border-[var(--border)]">
+              <div class="h-full ${barColor} rounded-full transition-all" style="width: ${pctQ}%"></div>
+            </div>
+          </div>
+        `;
+      }).join("") : `<p class="text-xs text-[var(--muted-foreground)]">${state.lang === "zh" ? "尚未設定題目與批改資料" : "No rubric or graded data yet"}</p>`;
+
+      document.getElementById("misconceptions-list").innerHTML = state.rubric.length ? state.rubric.map((rq, idx) => {
+        const missed = [];
+        graded.forEach(p => {
+          const found = p.result.questions.find(q => q.id === rq.id) || p.result.questions[idx];
+          if (found && found.score < found.maxMarks) missed.push(found.comment);
+        });
+        const summary = missed.length
+          ? missed[0]
+          : (graded.length ? (state.lang === "zh" ? "全班在此題表現理想，未見明顯系統性錯誤。" : "Strong performance with no major errors.") : (state.lang === "zh" ? "完成批改後將自動整理常見錯誤。" : "Will populate after grading."));
+        return `
+          <div class="p-3.5 rounded-lg bg-[var(--content)] border border-[var(--border)] space-y-1.5">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-bold font-mono">${escapeHtml(rq.id)} · ${escapeHtml(rq.title)}</span>
+              <span class="text-xs text-[var(--muted-foreground)]">${missed.length} ${state.lang === "zh" ? "人失分" : "missed"}</span>
+            </div>
+            <p class="text-xs text-[var(--muted-foreground)] leading-relaxed">${escapeHtml(summary)}</p>
+          </div>
+        `;
+      }).join("") : `<p class="text-xs text-[var(--muted-foreground)]">${state.lang === "zh" ? "完成批改後將自動分析全班弱點" : "Common misconceptions will appear after grading"}</p>`;
+
+      const q = (document.getElementById("gradebook-search")?.value || "").toLowerCase();
+      const filtered = state.papers.filter(p => p.studentName.toLowerCase().includes(q) || p.studentId.toLowerCase().includes(q));
+      document.getElementById("gradebook-tbody").innerHTML = filtered.length ? filtered.map(p => {
+        const sc = p.result ? calcPaperScore(p) : null;
+        const mx = calcPaperMax(p);
+        const pct = sc !== null && mx > 0 ? Math.round((sc / mx) * 100) + "%" : "—";
+        const focus = p.result ? p.result.weaknesses : (state.lang === "zh" ? "尚未批改" : "Pending");
+        return `
+          <tr class="hover:bg-[var(--content)] transition-colors">
+            <td class="py-2.5 px-4">
+              <div class="font-medium text-[var(--foreground)]">${escapeHtml(p.studentName)}</div>
+              <div class="font-mono text-[var(--muted-foreground)]">${escapeHtml(p.studentId)}</div>
+            </td>
+            <td class="py-2.5 px-3">${statusBadgeHtml(p.status)}</td>
+            <td class="py-2.5 px-3 text-right font-mono font-semibold tabular-nums">${sc !== null ? `${sc} / ${mx}` : "—"}</td>
+            <td class="py-2.5 px-3 text-right font-mono tabular-nums">${pct}</td>
+            <td class="py-2.5 px-4 max-w-xs truncate text-[var(--muted-foreground)]">${escapeHtml(focus)}</td>
+            <td class="py-2.5 px-4 text-right">
+              <button type="button" onclick="openPaperInReview('${p.id}')" class="text-[var(--link)] hover:underline font-medium">${t("viewBtn")}</button>
+            </td>
+          </tr>
+        `;
+      }).join("") : `<tr><td colspan="6" class="py-8 text-center text-xs text-[var(--muted-foreground)]">${state.lang === "zh" ? "暫無成績紀錄" : "No scripts yet"}</td></tr>`;
+    }
+
+    function openPaperInReview(id) {
+      state.selectedPaperId = id;
+      goToStep(3);
+      switchResultsSubtab("review");
+    }
+
+    function exportClassCSV() {
+      if (!state.papers.length) {
+        showToast(state.lang === "zh" ? "暫無資料可匯出" : "No scripts to export");
+        return;
+      }
+      const qHeaders = state.rubric.map(r => `${r.id} (/${r.maxMarks})`);
+      const headers = ["Student ID", "Student Name", "Status", ...qHeaders, "Total Score", "Max Score", "Percentage", "Strengths", "Weaknesses", "Improvement Suggestions"];
+      const rows = state.papers.map(p => {
+        const qScores = state.rubric.map((r, idx) => {
+          if (!p.result) return "";
+          const found = p.result.questions.find(q => q.id === r.id) || p.result.questions[idx];
+          return found ? found.score : "";
+        });
+        const total = p.result ? calcPaperScore(p) : "";
+        const max = calcPaperMax(p);
+        const pct = p.result && max > 0 ? Math.round((total / max) * 100) + "%" : "";
+        return [
+          p.studentId, p.studentName, p.status, ...qScores, total, max, pct,
+          p.result?.strengths || "", p.result?.weaknesses || "", p.result?.suggestions || ""
+        ].map(v => `"${String(v).replace(/"/g, '""')}"`).join(",");
+      });
+      const csv = "\uFEFF" + [headers.join(","), ...rows].join("\n");
+      const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `AI_Marker_${state.subject}_Gradebook.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast(state.lang === "zh" ? "已匯出全班 CSV 成績表" : "Class CSV exported");
+    }
+
+    // ==================== HISTORY MODAL ====================
+    function openHistoryModal() {
+      renderHistoryList();
+      document.getElementById("history-modal").classList.remove("hidden");
+    }
+
+    function closeHistoryModal() {
+      document.getElementById("history-modal").classList.add("hidden");
+    }
+
+    function saveCurrentSessionToHistory() {
+      const entry = {
+        id: "hist_" + Date.now(),
+        savedAt: new Date().toLocaleString(),
+        quizTitle: state.quizTitle || (state.lang === "zh" ? "未命名小測" : "Untitled Quiz"),
+        subject: state.subject,
+        markingScheme: state.markingScheme,
+        rubric: JSON.parse(JSON.stringify(state.rubric)),
+        papers: state.papers.map(p => ({
+          id: p.id, studentName: p.studentName, studentId: p.studentId,
+          fileType: p.fileType === "pdf" || p.fileType === "image" || p.fileType === "images" ? "text" : p.fileType,
+          fileName: p.fileName,
+          rawText: p.rawText || `[Saved record for ${p.fileName}]`,
+          status: p.status, result: p.result
+        }))
+      };
+      state.history.unshift(entry);
+      if (state.history.length > 15) state.history.pop();
+      safeStorageSet("mf_history_v3", JSON.stringify(state.history));
+      document.getElementById("history-count-badge").textContent = state.history.length;
+      renderHistoryList();
+      showToast(state.lang === "zh" ? "已儲存至批改紀錄" : "Saved to History");
+    }
+
+    function renderHistoryList() {
+      const el = document.getElementById("history-list");
+      if (!state.history.length) {
+        el.innerHTML = `<div class="p-6 text-center text-xs text-[var(--muted-foreground)]">${state.lang === "zh" ? "暫無已儲存的批改紀錄。" : "No saved sessions yet."}</div>`;
+        return;
+      }
+      el.innerHTML = state.history.map((h, idx) => `
+        <div class="p-3 rounded-lg bg-[var(--content)] border border-[var(--border)] flex items-center justify-between gap-2 text-xs">
+          <div class="min-w-0">
+            <div class="font-semibold truncate">${escapeHtml(h.quizTitle)}</div>
+            <div class="text-[var(--muted-foreground)] mt-0.5">${escapeHtml(h.subject)} · ${h.papers.length} scripts · ${escapeHtml(h.savedAt)}</div>
+          </div>
+          <div class="flex items-center gap-1.5 shrink-0">
+            <button type="button" onclick="restoreHistory(${idx})" class="px-2.5 py-1 rounded bg-[var(--primary)] text-[var(--primary-foreground)] font-medium">${state.lang === "zh" ? "載入" : "Load"}</button>
+            <button type="button" onclick="deleteHistory(${idx})" class="text-[var(--muted-foreground)] hover:text-[var(--error)] px-1">✕</button>
+          </div>
+        </div>
+      `).join("");
+    }
+
+    function restoreHistory(idx) {
+      const h = state.history[idx];
+      if (!h) return;
+      state.quizTitle = h.quizTitle;
+      state.subject = h.subject;
+      state.markingScheme = h.markingScheme;
+      state.rubric = JSON.parse(JSON.stringify(h.rubric));
+      state.papers = JSON.parse(JSON.stringify(h.papers));
+      state.selectedPaperId = state.papers[0]?.id || null;
+      document.getElementById("input-quiz-subject").value = state.subject;
+      renderAll();
+      closeHistoryModal();
+      goToStep(3);
+      showToast(state.lang === "zh" ? `已載入紀錄：${h.quizTitle}` : `Loaded: ${h.quizTitle}`);
+    }
+
+    function deleteHistory(idx) {
+      state.history.splice(idx, 1);
+      safeStorageSet("mf_history_v3", JSON.stringify(state.history));
+      document.getElementById("history-count-badge").textContent = state.history.length;
+      renderHistoryList();
+    }
+
+    // ==================== PRINTABLE REPORT ====================
+    function openPrintReport() {
+      const paper = state.papers.find(p => p.id === state.selectedPaperId);
+      if (!paper || !paper.result) {
+        showToast(state.lang === "zh" ? "請先批改此份試卷再列印報告" : "Grade this script first");
+        return;
+      }
+      const total = calcPaperScore(paper);
+      const max = calcPaperMax(paper);
+      const pct = max > 0 ? Math.round((total / max) * 100) : 0;
+
+      const qRows = paper.result.questions.map(q => `
+        <div class="p-3 rounded-lg border border-[var(--border)] space-y-1">
+          <div class="flex justify-between font-semibold">
+            <span>${escapeHtml(q.id)}</span>
+            <span class="font-mono">${q.score} / ${q.maxMarks}</span>
+          </div>
+          <p class="text-[var(--muted-foreground)]">${escapeHtml(q.comment)}</p>
+        </div>
+      `).join("");
+
+      document.getElementById("print-report-area").innerHTML = `
+        <div class="border-b border-[var(--border)] pb-3 flex justify-between items-start">
+          <div>
+            <h2 class="text-base font-bold">${escapeHtml(state.quizTitle || "Assessment Report")}</h2>
+            <p class="text-[var(--muted-foreground)] mt-0.5">${escapeHtml(paper.studentName)} · ${escapeHtml(paper.studentId)} · ${escapeHtml(state.subject)}</p>
+          </div>
+          <div class="text-right">
+            <div class="text-xl font-bold font-mono">${total} / ${max}</div>
+            <div class="text-xs text-[var(--muted-foreground)]">${pct}%</div>
+          </div>
+        </div>
+        <div class="space-y-2.5">${qRows}</div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
+          <div class="p-3 rounded-lg border border-[var(--border)]">
+            <div class="font-semibold mb-1">${t("strengthsLabel")}</div>
+            <p>${escapeHtml(paper.result.strengths)}</p>
+          </div>
+          <div class="p-3 rounded-lg border border-[var(--border)]">
+            <div class="font-semibold mb-1">${t("weaknessesLabel")}</div>
+            <p>${escapeHtml(paper.result.weaknesses)}</p>
+          </div>
+        </div>
+        <div class="p-3 rounded-lg border border-[var(--border)]">
+          <div class="font-semibold mb-1">${t("suggestionsLabel")}</div>
+          <p class="whitespace-pre-line">${escapeHtml(paper.result.suggestions)}</p>
+        </div>
+      `;
+      document.getElementById("print-modal").classList.remove("hidden");
+    }
+
+    function closePrintModal() {
+      document.getElementById("print-modal").classList.add("hidden");
+    }
+
+    // ==================== AI SETTINGS MODAL ====================
+    function openSettingsModal() {
+      document.getElementById("setting-provider").value = state.settings.provider;
+      document.getElementById("setting-api-key").value = state.settings.apiKey;
+      toggleApiKeyFields();
+      document.getElementById("settings-modal").classList.remove("hidden");
+    }
+
+    function closeSettingsModal() {
+      document.getElementById("settings-modal").classList.add("hidden");
+    }
+
+    function toggleApiKeyFields() {
+      const provider = document.getElementById("setting-provider").value;
+      const keySection = document.getElementById("api-key-section");
+      const modelSelect = document.getElementById("setting-model");
+      keySection.classList.toggle("hidden", provider === "demo");
+      if (provider === "gemini") {
+        modelSelect.innerHTML = `
+          <option value="gemini-2.5-flash">gemini-2.5-flash (快速 · 原生支援 PDF AI Split 與圖片改卷)</option>
+          <option value="gemini-2.5-pro">gemini-2.5-pro (高階數理推理)</option>
+        `;
+        modelSelect.value = state.settings.model.startsWith("gemini") ? state.settings.model : "gemini-2.5-flash";
+      } else if (provider === "openai") {
+        modelSelect.innerHTML = `
+          <option value="gpt-4o-mini">gpt-4o-mini (快速經濟)</option>
+          <option value="gpt-4o">gpt-4o (高精準視覺推理)</option>
+        `;
+        modelSelect.value = state.settings.model.startsWith("gpt") ? state.settings.model : "gpt-4o-mini";
+      }
+    }
+
+    function saveSettings() {
+      state.settings.provider = document.getElementById("setting-provider").value;
+      state.settings.apiKey = document.getElementById("setting-api-key").value.trim();
+      state.settings.model = document.getElementById("setting-model").value || "gemini-2.5-flash";
+      safeStorageSet("mf_provider", state.settings.provider);
+      safeStorageSet("mf_apikey", state.settings.apiKey);
+      safeStorageSet("mf_model", state.settings.model);
+      updateEngineBadge();
+      closeSettingsModal();
+      showToast(state.lang === "zh" ? "AI 引擎設定已儲存" : "AI settings saved");
+    }
+
+    function updateEngineBadge() {
+      const dot = document.getElementById("engine-dot");
+      const label = document.getElementById("engine-label");
+      const isLive = state.settings.provider !== "demo" && state.settings.apiKey.length > 5;
+      if (isLive) {
+        dot.className = "w-2 h-2 rounded-full bg-[var(--success)]";
+        label.textContent = `${t("liveLabel")} (${state.settings.provider === "gemini" ? "Gemini" : "OpenAI"})`;
+      } else {
+        dot.className = "w-2 h-2 rounded-full bg-[var(--warning)]";
+        label.textContent = t("demoLabel");
+      }
+    }
+
+    // ==================== HELPERS ====================
+    function statusBadgeHtml(status) {
+      if (status === "reviewed") {
+        return `<span class="px-2 py-0.5 rounded-full text-xs font-medium bg-[var(--content)] border border-[var(--success)] text-[var(--success)]">${t("statusReviewed")}</span>`;
+      }
+      if (status === "marked") {
+        return `<span class="px-2 py-0.5 rounded-full text-xs font-medium bg-[var(--content)] border border-[var(--primary)] text-[var(--primary)]">${t("statusMarked")}</span>`;
+      }
+      return `<span class="px-2 py-0.5 rounded-full text-xs font-medium bg-[var(--content)] border border-[var(--warning)] text-[var(--warning)]">${t("statusPending")}</span>`;
+    }
+
+    function escapeHtml(str) {
+      return String(str || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    let toastTimer = null;
+    function showToast(msg) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.classList.remove("hidden");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.add("hidden"), 3000);
+    }
+
+    init();
+  </script>
+</body>
+</html>
+
